@@ -1,6 +1,16 @@
 """Types shared by the rest of the package.
 
 Coordinates are local meters offset from UTM: x is east, y is north and z is up.
+
+Definitions:
+    OpenStreetMap (OSM): A free map of the world that anyone can edit.
+    Universal Transverse Mercator (UTM): A set of map projections that splits the world into 60
+        zones and measures positions in meters.
+    Gradient: The slope of a surface along each axis. It points in the steepest uphill direction.
+    Hessian: The second derivatives of a surface, which describe how it curves.
+    Normal: A vector that points straight out from a surface.
+    C1 and C2 continuity: A surface is C1 if its slope has no sudden jumps, and C2 if its curvature
+        doesn't either.
 """
 
 from __future__ import annotations

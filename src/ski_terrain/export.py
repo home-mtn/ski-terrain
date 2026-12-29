@@ -1,11 +1,19 @@
 """Export a fetched area to text files that other programs can read (docs/format.md).
 
     terrain.json       grid, decoding parameters and credits
-    coef.b64.txt       spline coefficients of the ground (USGS, public domain)
+    coef.b64.txt       B-spline coefficients of the ground (USGS, public domain)
     surface.b64.txt    trails and woods, one byte per grid point (OpenStreetMap, ODbL)
     NOTICE.txt         data sources and license terms
 
 Exports use local coordinates and don't include the area's name or location.
+
+Definitions:
+    U.S. Geological Survey (USGS): The federal agency that studies and maps the land of the United
+        States.
+    Open Database License (ODbL): A license that lets anyone use and change a database, as long as
+        they give credit and share the changed database under the same license.
+    B-spline: A smooth curve or surface built from polynomial pieces. Its shape is set by numbers
+        called coefficients.
 """
 
 from __future__ import annotations

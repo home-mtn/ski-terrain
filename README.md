@@ -17,8 +17,8 @@ uv run ski-terrain map st-helens
 You could, since the data is free. The work is in everything between the download and terrain you can ski
 on, and this repository has already done it:
 
-- Elevation tiles are downloaded, reprojected and resampled onto one grid in meters. If USGS can't serve
-  one resolution, the tool tries others.
+- Elevation tiles are downloaded, reprojected and resampled onto one grid in meters. If the server
+  can't provide one resolution, the tool tries others.
 - The surface is a spline, so slope and curvature are continuous. Physics on a raw elevation grid jitters
   at every cell edge.
 - OpenStreetMap splits a single run into many pieces, often drawn uphill. They're merged into whole runs
@@ -28,8 +28,8 @@ on, and this repository has already done it:
 - Public-domain elevation stays separate from OpenStreetMap data, and every output includes the credits it
   needs.
 
-Elevation comes from the [USGS 3D Elevation Program](https://www.usgs.gov/3d-elevation-program). Additional
-layers are provided by [OpenStreetMap](https://www.openstreetmap.org/copyright).
+Elevation comes from the U.S. Geological Survey (USGS) through its
+[3D Elevation Program](https://www.usgs.gov/3d-elevation-program). Additional layers are provided by [OpenStreetMap](https://www.openstreetmap.org/copyright).
 
 ## Install
 
@@ -74,7 +74,7 @@ uv run ski-terrain export my-hill
 - `--osm` also downloads trails, lifts and woods from OpenStreetMap. This data has
   [license conditions](DataUsage.md) if you publish it, so it's off by default.
 - `--res METERS` sets the grid spacing, which is how far apart the elevation points are. At `--res 2` a
-  3 x 3 km area has 2.25 million points, enough to show cat tracks where USGS has lidar data. At `--res 8` it has about
+  3 x 3 km area has 2.25 million points, enough to show cat tracks where USGS has laser scans (lidar). At `--res 8` it has about
   140,000, which is enough for an overview and much faster to download. The default is 2, or the finest
   spacing that keeps a large area under 8 million points. The minimum is 1.
 - `--dry-run` shows the grid size without downloading anything.
@@ -85,7 +85,7 @@ uv run ski-terrain export my-hill
 | Variable | Description |
 |---|---|
 | `SKI_TERRAIN_CACHE_DIR` | Where to store fetched areas. Defaults to `cache/` |
-| `SKI_TERRAIN_OVERPASS_URL` | Overpass server to use for OpenStreetMap data |
+| `SKI_TERRAIN_OVERPASS_URL` | Server to use for OpenStreetMap data. Must run the Overpass API |
 | `SKI_TERRAIN_CONTACT` | Email or URL to include in Overpass requests, so the server's operators can reach you |
 
 ## Python library
@@ -133,7 +133,7 @@ uv run ski-terrain export NAME --json                           # 4. export
 ## Data and license
 
 The code is under the [MIT license](LICENSE). The data you download has its own terms: USGS elevation is in
-the public domain, and OpenStreetMap data is under the Open Database License. Read
+the public domain, and OpenStreetMap data is under the Open Database License (ODbL). Read
 [DataUsage.md](DataUsage.md) before you publish anything made with it.
 
 ## Development

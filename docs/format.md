@@ -1,5 +1,16 @@
 # File formats
 
+## Definitions
+
+- **Coordinate Reference System (CRS)**: A system that ties coordinates to locations on Earth.
+- **Universal Transverse Mercator (UTM)**: A set of map projections that splits the world into 60 zones and measures positions in meters.
+- **Not a Number (NaN)**: A floating-point value that stands for a missing or undefined number.
+- **B-spline**: A smooth curve or surface built from polynomial pieces. Its shape is set by numbers called coefficients.
+- **Gaussian smoothing**: Averaging each value with its neighbors, where closer neighbors count more. Sigma sets how far the averaging reaches.
+- **Base64**: A way to write binary data as plain text.
+
+## Coordinates
+
 Coordinates are in meters: x is east, y is north and z is up. They're local, meaning the UTM
 coordinates minus `origin_e` and `origin_n`.
 

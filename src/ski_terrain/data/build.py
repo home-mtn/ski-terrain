@@ -2,6 +2,20 @@
 
 OpenStreetMap data is under the ODbL and USGS elevation is in the public domain, so they're always
 written to separate files.
+
+Definitions:
+    U.S. Geological Survey (USGS): The federal agency that studies and maps the land of the United
+        States.
+    3D Elevation Program (3DEP): The USGS program that maps the elevation of the United States.
+    Open Database License (ODbL): A license that lets anyone use and change a database, as long as
+        they give credit and share the changed database under the same license.
+    World Geodetic System 1984 (WGS 84): The coordinate system used by GPS, in degrees of longitude
+        and latitude.
+    Universal Transverse Mercator (UTM): A set of map projections that splits the world into 60
+        zones and measures positions in meters.
+    Coordinate Reference System (CRS): A system that ties coordinates to locations on Earth.
+    EPSG code: A number that identifies a CRS in a public registry.
+    Rasterize: To convert lines and shapes into a grid of cells.
 """
 
 from __future__ import annotations

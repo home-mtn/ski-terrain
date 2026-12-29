@@ -6,6 +6,13 @@ server asks. It never switches to another server to get around a rate limit.
 Usage policy: https://dev.overpass-api.de/overpass-doc/en/preface/commons.html
 
 The data is under the ODbL. See DataUsage.md.
+
+Definitions:
+    Overpass API: A web service for searching OpenStreetMap data.
+    Overpass QL: The query language of the Overpass API.
+    Open Database License (ODbL): A license that lets anyone use and change a database, as long as
+        they give credit and share the changed database under the same license.
+    User-Agent: An HTTP header that says which program is making a request.
 """
 
 from __future__ import annotations

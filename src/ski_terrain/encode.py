@@ -1,10 +1,19 @@
 """Compact text encoding for exported terrain (docs/format.md).
 
-Spline coefficients are quantized, replaced by their second differences (d/dy of d/dx, which is zero
-on a plane), and stored as little-endian int16, gzipped, in base64. Decoding takes gzip and two prefix
-sums, so it's easy to do in any language.
+B-spline coefficients are quantized, replaced by their residuals, and stored as little-endian int16,
+gzipped, in base64. The prediction assumes the ground is a plane, so the residuals are second
+differences (d/dy of d/dx) and two prefix sums undo them.
 
 Surface types are stored as uint8, gzipped, in base64.
+
+Definitions:
+    B-spline: A smooth curve or surface built from polynomial pieces. Its shape is set by numbers
+        called coefficients.
+    Quantize: To round values to evenly spaced steps so they take less space.
+    Residual: The difference between a value and what was predicted for it.
+    Prefix sum: A running total.
+    Base64: A way to write binary data as plain text.
+    Little-endian: A byte order that puts the least significant byte first.
 """
 
 from __future__ import annotations

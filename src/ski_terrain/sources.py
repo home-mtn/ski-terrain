@@ -1,4 +1,12 @@
-"""Credits and license terms for the data sources."""
+"""Credits and license terms for the data sources.
+
+Definitions:
+    U.S. Geological Survey (USGS): The federal agency that studies and maps the land of the United
+        States.
+    3D Elevation Program (3DEP): The USGS program that maps the elevation of the United States.
+    Open Database License (ODbL): A license that lets anyone use and change a database, as long as
+        they give credit and share the changed database under the same license.
+"""
 
 from __future__ import annotations
 

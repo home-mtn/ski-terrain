@@ -1,10 +1,21 @@
-"""Download elevation from USGS 3DEP and resample it onto the local grid.
-
-DEM stands for digital elevation model: a grid of ground heights. The one from 3DEP is bare earth,
-with trees and buildings removed.
+"""Download a DEM from USGS 3DEP and resample it onto the local grid.
 
 z[j, i] is the elevation at the cell center x = x0 + i*dx, y = y0 + j*dy. Row 0 is the southernmost,
 which is flipped from the usual raster order.
+
+Definitions:
+    Digital Elevation Model (DEM): A grid of ground elevations that represents the shape of the
+        land.
+    U.S. Geological Survey (USGS): The federal agency that studies and maps the land of the United
+        States.
+    3D Elevation Program (3DEP): The USGS program that maps the elevation of the United States.
+    Coordinate Reference System (CRS): A system that ties coordinates to locations on Earth.
+    EPSG code: A number that identifies a CRS in a public registry.
+    Raster: A grid of equally sized cells that each hold a value, like the pixels of an image.
+    GeoTIFF: An image file that also stores where on Earth the image belongs.
+    Affine transform: A formula that moves, scales, rotates or skews coordinates and keeps straight
+        lines straight.
+    Not a Number (NaN): A floating-point value that stands for a missing or undefined number.
 """
 
 from __future__ import annotations

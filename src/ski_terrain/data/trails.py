@@ -3,7 +3,17 @@
 `parse_osm` extracts trails and lifts, and `parse_forests` extracts woods. `build_runs` then merges
 the trail pieces into runs, ordered top to bottom.
 
-OpenStreetMap calls a ski trail a "piste", so its tags look like piste:type and piste:difficulty.
+Definitions:
+    OpenStreetMap (OSM): A free map of the world that anyone can edit.
+    Overpass API: A web service for searching OpenStreetMap data.
+    Tag: A key and value that describe an OSM element, such as piste:difficulty=easy.
+    Way: An OSM line or outline, stored as an ordered list of points.
+    Relation: An OSM element that groups ways and other elements together.
+    Multipolygon: An area with one or more outlines, which can have holes.
+    Piste: A ski trail. OSM uses this word in its tags.
+    Glade: A ski run through trees that have been thinned out.
+    Aerialway: The OSM tag for ski lifts, gondolas and other transport on an overhead cable.
+    Polyline: A line made of connected straight segments.
 """
 
 from __future__ import annotations

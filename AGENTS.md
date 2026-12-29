@@ -55,4 +55,7 @@ exceptions to `python-docstrings`:
 
 Don't run `humanizer` on the "For AI agents" section of the README. Its style is deliberate.
 
+If a module uses acronyms or jargon, define them in a `Definitions:` block at the end of its docstring: one
+plain dictionary definition each, only for terms that file uses. Skip common programming terms.
+
 Examples in docstrings run as tests.

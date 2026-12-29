@@ -8,8 +8,8 @@ something built on this data, read the licenses themselves.
 
 | Source | Files | License |
 |---|---|---|
-| U.S. Geological Survey 3DEP elevation | `terrain.npz`, `coef.b64.txt` | Public domain |
-| OpenStreetMap trails, lifts and woods (only with `--osm`) | `runs.json`, `surface.npz`, `surface.b64.txt` | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
+| Elevation from the U.S. Geological Survey (USGS) 3D Elevation Program (3DEP) | `terrain.npz`, `coef.b64.txt` | Public domain |
+| OpenStreetMap trails, lifts and woods (only with `--osm`) | `runs.json`, `surface.npz`, `surface.b64.txt` | [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
 
 The two sources are never mixed in one file, so elevation stays in the public domain even when you also
 download OpenStreetMap data. If you didn't use `--osm`, only the first row applies, and
@@ -24,7 +24,7 @@ You can use it for anything. USGS asks for a credit, such as "Elevation: U.S. Ge
 
 ## OpenStreetMap data
 
-The Open Database License (ODbL) allows any use, including commercial use, with conditions. They only
+The ODbL allows any use, including commercial use, with conditions. They only
 apply when you share your work publicly. Using the data privately or inside your organization doesn't
 trigger them (section 4.5c).
 
@@ -51,7 +51,7 @@ count as modified databases, because this tool clips and merges the original dat
 - License them under the ODbL. This includes any database you build from them, such as an edited
   `runs.json` (section 4.4).
 - Include `NOTICE.txt` and keep the license fields inside the files (section 4.2).
-- Don't add DRM or terms that restrict what people can do with the data, unless you also provide an
+- Don't add copy protection (DRM) or terms that restrict what people can do with the data, unless you also provide an
   unrestricted copy that's just as easy to get (section 4.7).
 
 Your own code, art and other data don't have to be under the ODbL just because they ship alongside these

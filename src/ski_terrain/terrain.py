@@ -8,6 +8,19 @@ z[j, i] is the elevation at x = x0 + i*dx, y = y0 + j*dy. Row 0 is the southernm
 
 Before smoothing and fitting, the grid is padded by odd reflection (2*edge - mirror). This preserves
 linear functions, so a plane stays a plane all the way to the edge.
+
+Definitions:
+    B-spline: A smooth curve or surface built from polynomial pieces. Its shape is set by numbers
+        called coefficients.
+    Node: A point on the grid where the elevation is known.
+    Gradient: The slope of a surface along each axis. It points in the steepest uphill direction.
+    Hessian: The second derivatives of a surface, which describe how it curves.
+    Gaussian smoothing: Averaging each value with its neighbors, where closer neighbors count more.
+        Sigma sets how far the averaging reaches.
+    Aspect: The compass direction that a slope faces.
+    Hillshade: An image of terrain shaded as if the sun were shining on it from one side.
+    Coordinate Reference System (CRS): A system that ties coordinates to locations on Earth.
+    Not a Number (NaN): A floating-point value that stands for a missing or undefined number.
 """
 
 from __future__ import annotations
