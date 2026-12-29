@@ -42,9 +42,9 @@ places in tests. Units are meters, x is east, y is north, and row 0 of every gri
 OpenStreetMap data and elevation in separate files. Use American spelling, and say "trail" instead of
 "piste" except in OpenStreetMap tags.
 
-After changing `demo/demo.ipynb`, run it again so the saved output matches. It downloads elevation for
+After changing `demo/whiteface.ipynb`, run it again so the saved output matches. It downloads elevation for
 Whiteface Mountain:
-`uv run --with nbconvert --with ipykernel jupyter nbconvert --to notebook --execute --inplace demo/demo.ipynb`
+`uv run --with nbconvert --with ipykernel jupyter nbconvert --to notebook --execute --inplace demo/whiteface.ipynb`
 
 Three skills in [.claude/skills](.claude/skills/README.md) cover the writing: `humanizer` for documents and
 docstrings, `better-microcopy` for command output, and `python-docstrings` for docstring structure. Two

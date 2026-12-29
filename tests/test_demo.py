@@ -11,7 +11,7 @@ from synthetic_hill import make_demo
 
 from ski_terrain.cli import main
 
-NOTEBOOK = Path(__file__).parent.parent / "demo" / "demo.ipynb"
+NOTEBOOK = Path(__file__).parent.parent / "demo" / "whiteface.ipynb"
 
 
 def test_every_command_works_on_a_fetched_area(tmp_path, capsys):

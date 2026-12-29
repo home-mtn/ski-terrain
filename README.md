@@ -44,11 +44,11 @@ uv sync
 
 ## Demo
 
-[demo/demo.ipynb](demo/demo.ipynb) maps Whiteface Mountain and follows the slope from the summit to the
+[demo/whiteface.ipynb](demo/whiteface.ipynb) maps Whiteface Mountain and follows the slope from the summit to the
 river. You can read it on GitHub without installing anything. To run it yourself:
 
 ```sh
-uv run --with jupyterlab jupyter lab demo/demo.ipynb
+uv run --with jupyterlab jupyter lab demo/whiteface.ipynb
 ```
 
 ## Command line
