@@ -42,7 +42,7 @@ If you share these files or data made from them, license it under the ODbL and i
 notice. If you publish something made with them, such as a map or a game, credit OpenStreetMap
 where people will see it, and offer people these files or the method that produced them.
 
-The other files in this folder have no OpenStreetMap data, so these terms don't apply to them.
+The other files in this folder have no OpenStreetMap data.
 More: https://github.com/home-mtn/ski-terrain/blob/main/DataUsage.md
 """
 
