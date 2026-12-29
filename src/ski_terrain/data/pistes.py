@@ -46,6 +46,16 @@ DIFFICULTY_RANK = {
 
 @dataclass
 class PisteProps:
+    """What a piste's tags say about it.
+
+    Attributes:
+        name: piste:name, or else name. None if it has neither.
+        difficulty: piste:difficulty in lower case, or "unknown".
+        grooming: piste:grooming as tagged, or None.
+        gladed: Whether gladed or piste:gladed is "yes".
+        width: The number that piste:width or width starts with, taken as meters, or None.
+    """
+
     name: str | None
     difficulty: str
     grooming: str | None
@@ -54,24 +64,40 @@ class PisteProps:
 
     @property
     def surface(self) -> SurfaceType:
+        """The snow these tags suggest. See `surface_for`."""
         return surface_for(self.grooming, self.gladed, self.difficulty)
 
 
 @dataclass
 class Piece:
-    """One line-mapped piste way, in projected/local metres."""
+    """One way that's mapped as a line and tagged as a downhill piste.
 
-    osm_id: str  # e.g. "way/123"
+    Attributes:
+        osm_id: The way, such as "way/123".
+        props: What its tags say.
+        xy: (N, 2) points in meters, in the order they're mapped.
+    """
+
+    osm_id: str
     props: PisteProps
-    xy: np.ndarray  # (N, 2)
+    xy: np.ndarray
 
     @property
     def length(self) -> float:
+        """Length on the map, in meters."""
         return polyline_length(self.xy)
 
 
 @dataclass
 class AreaPiste:
+    """A downhill piste that's mapped as an area.
+
+    Attributes:
+        osm_id: The way or relation, such as "relation/123".
+        props: What its tags say.
+        polygon: Its outline, in meters.
+    """
+
     osm_id: str
     props: PisteProps
     polygon: Polygon | MultiPolygon
@@ -79,21 +105,47 @@ class AreaPiste:
 
 @dataclass
 class Lift:
+    """A way with an aerialway tag.
+
+    Attributes:
+        id: Stable id, such as "osm:way/123".
+        name: The lift's name, or None.
+        type: The value of the aerialway tag, such as "chair_lift".
+        line: (N, 2) points in meters, in the order they're mapped.
+    """
+
     id: str
     name: str | None
     type: str
-    line: np.ndarray  # (N, 2)
+    line: np.ndarray
 
 
 @dataclass
 class ParsedOSM:
+    """What was found in an Overpass answer, all in the same coordinates.
+
+    Attributes:
+        pieces: Pistes mapped as lines.
+        areas: Pistes mapped as areas.
+        lifts: Lifts.
+        forests: Polygons of woods. A wood can be far bigger than the box, and only the raster clips it.
+    """
+
     pieces: list[Piece] = field(default_factory=list)
     areas: list[AreaPiste] = field(default_factory=list)
     lifts: list[Lift] = field(default_factory=list)
-    # Wooded areas. A wood can be far bigger than the box, so only the raster clips them.
     forests: list = field(default_factory=list)
 
     def shifted(self, dx: float, dy: float) -> "ParsedOSM":
+        """Move everything.
+
+        Args:
+            dx: Meters to move it east.
+            dy: Meters to move it north.
+
+        Returns:
+            A moved copy.
+        """
         from shapely.affinity import translate
 
         off = np.array([dx, dy])
@@ -104,11 +156,19 @@ class ParsedOSM:
             forests=[translate(f, dx, dy) for f in self.forests],
         )
 
-
     def clipped(self, bounds: Polygon) -> "ParsedOSM":
-        """Only the parts of pistes inside `bounds`: OpenStreetMap returns a trail whole if any of it is
-        in the box, and there's no ground to put the rest on. A piste cut in two becomes two pieces.
-        A lift that crosses the edge keeps its real ends."""
+        """Keep only the parts of the pistes that are inside an area.
+
+        OpenStreetMap returns a trail whole if any of it is in the box, and there's no ground to put the
+        rest on. A line that's cut in two becomes two pieces. A lift that crosses the edge keeps its real
+        ends, and woods aren't clipped.
+
+        Args:
+            bounds: The area to keep.
+
+        Returns:
+            A clipped copy.
+        """
         pieces = []
         for p in self.pieces:
             inside = LineString(p.xy).intersection(bounds)
@@ -126,6 +186,25 @@ class ParsedOSM:
 
 
 def surface_for(grooming: str | None, gladed: bool, difficulty: str) -> SurfaceType:
+    """Work out whether a piste is groomed from its tags.
+
+    Glades are ungroomed. After that the grooming tag decides. Without one, freeride and extreme
+    pistes are ungroomed and the rest are groomed.
+
+    Args:
+        grooming: The value of piste:grooming, which can be a list with semicolons, or None.
+        gladed: Whether it's a glade.
+        difficulty: The value of piste:difficulty.
+
+    Returns:
+        GROOMED or UNGROOMED.
+
+    Example:
+        >>> surface_for("classic;mogul", False, "expert").name
+        'UNGROOMED'
+        >>> surface_for(None, False, "easy").name
+        'GROOMED'
+    """
     if gladed:
         return SurfaceType.UNGROOMED
     if grooming:
@@ -200,7 +279,15 @@ def _is_forest(tags: dict) -> bool:
 
 
 def parse_forests(data: dict, to_xy: ToXY) -> list:
-    """Polygons of natural=wood / landuse=forest from Overpass `out tags geom` JSON."""
+    """Find the woods in an Overpass answer: natural=wood and landuse=forest.
+
+    Args:
+        data: Overpass's JSON, from a query that ends in `out tags geom`.
+        to_xy: Projects arrays of longitude and latitude to x and y, in meters.
+
+    Returns:
+        Shapely polygons. Woods that are also tagged as pistes are left out.
+    """
     out = []
     for el in data.get("elements", []):
         tags = el.get("tags", {})
@@ -222,7 +309,18 @@ def parse_forests(data: dict, to_xy: ToXY) -> list:
 
 
 def parse_osm(data: dict, to_xy: ToXY) -> ParsedOSM:
-    """Parse Overpass `out tags geom` JSON. `to_xy(lon, lat)` projects to metres."""
+    """Find the downhill pistes and lifts in an Overpass answer. For woods, see `parse_forests`.
+
+    Ways take the name and other tags of a piste relation they belong to, where they have none of
+    their own.
+
+    Args:
+        data: Overpass's JSON, from a query that ends in `out tags geom`.
+        to_xy: Projects arrays of longitude and latitude to x and y, in meters.
+
+    Returns:
+        The pistes and lifts, in the coordinates `to_xy` gives. `forests` is empty.
+    """
     out = ParsedOSM()
     elements = data.get("elements", [])
     ways = {e["id"]: e for e in elements if e["type"] == "way"}
@@ -282,11 +380,33 @@ def parse_osm(data: dict, to_xy: ToXY) -> ParsedOSM:
 
 
 def polyline_length(xy: np.ndarray) -> float:
+    """Length of a line.
+
+    Args:
+        xy: (N, 2) points.
+
+    Returns:
+        Its length, in the units of `xy`. 0 for fewer than two points.
+    """
     return float(np.sum(np.hypot(*np.diff(xy, axis=0).T))) if len(xy) > 1 else 0.0
 
 
 def resample_polyline(xy: np.ndarray, step: float) -> tuple[np.ndarray, np.ndarray]:
-    """Points every `step` metres along the polyline. Returns (points, arclength)."""
+    """Put points at even distances along a line.
+
+    Args:
+        xy: (N, 2) points, in meters.
+        step: Meters between the new points. The last gap can be shorter.
+
+    Returns:
+        (points, distances): the (M, 2) new points, and how far along the line each one is. A line of
+        length 0 gives one point.
+
+    Example:
+        >>> import numpy as np
+        >>> resample_polyline(np.array([[0.0, 0.0], [25.0, 0.0]]), 10.0)[1].tolist()
+        [0.0, 10.0, 20.0, 25.0]
+    """
     seg = np.hypot(*np.diff(xy, axis=0).T)
     s = np.concatenate([[0.0], np.cumsum(seg)])
     if s[-1] == 0:
@@ -301,11 +421,18 @@ def _key(p: np.ndarray, tol: float) -> tuple[int, int]:
 
 
 def chain_pieces(pieces: list[Piece], tol: float = 0.5) -> list[list[tuple[Piece, bool]]]:
-    """Greedily chain pieces whose endpoints coincide (within `tol` m).
+    """Join pieces that meet end to end.
 
-    Returns chains as lists of (piece, reversed?) in path order. Seeds from the
-    longest unused piece and extends both ends with the longest matching piece.
-    Branches that can't be absorbed become their own chains.
+    Each chain starts from the longest piece that's left, and takes the longest one that fits at
+    either end until none does. A branch that's left over becomes a chain of its own.
+
+    Args:
+        pieces: The pieces.
+        tol: About how close two ends have to be to meet, in meters.
+
+    Returns:
+        The chains. Each is a list of (piece, reversed) in order, where `reversed` says that the
+        piece runs the other way.
     """
     unused = set(range(len(pieces)))
     chains = []
@@ -356,6 +483,14 @@ def chain_pieces(pieces: list[Piece], tol: float = 0.5) -> list[list[tuple[Piece
 
 
 def chain_xy(chain: list[tuple[Piece, bool]]) -> np.ndarray:
+    """Turn a chain into one line.
+
+    Args:
+        chain: A chain from `chain_pieces`.
+
+    Returns:
+        (N, 2) points. Where two pieces meet, the point is there once.
+    """
     parts = []
     for i, (p, rev) in enumerate(chain):
         xy = p.xy[::-1] if rev else p.xy
@@ -371,6 +506,15 @@ def _weighted_mode(values_weights: list[tuple[object, float]]):
 
 
 def orient_top_to_bottom(xy: np.ndarray, elev: Elev | None) -> np.ndarray:
+    """Turn a line around if it ends higher than it starts.
+
+    Args:
+        xy: (N, 2) points.
+        elev: Gives the elevation at x and y. None leaves the line as it is.
+
+    Returns:
+        The line, with its higher end first.
+    """
     if elev is None or len(xy) < 2:
         return xy
     z = np.asarray(elev(xy[[0, -1], 0], xy[[0, -1], 1]), float)
@@ -390,16 +534,23 @@ def _largest_polygon(shape) -> Polygon:
 
 
 def build_runs(parsed: ParsedOSM, elev: Elev | None = None, tol: float = 0.5) -> list[Run]:
-    """Merge same-name line pieces into ordered centerlines and make Runs.
+    """Join the pieces of each run, and make Runs of them.
 
-    - Named pieces are grouped by case-insensitive name and chained end to end.
-      Disconnected chains of the same name become "Name (2)", "Name (3)", ...
-      ordered by length.
-    - Unnamed pieces are chained among themselves within the same difficulty and
-      named "Unnamed <difficulty> #k".
-    - Named area pistes attach their polygon to the matching run; a named area
-      with no line gets a run whose centerline runs from its highest to its lowest
-      boundary vertex (crude, flagged in id as osm:area/...).
+    - Pieces with the same name, in any case, are joined end to end. If that leaves more than one
+      chain, the longest keeps the name and the rest become "Name (2)", "Name (3)" and so on.
+    - Pieces without a name are joined to others of the same difficulty, as "Unnamed <difficulty> #k".
+    - An area with a name gives its outline to the nearest run of that name, and a run that's given
+      more than one keeps the biggest. If there's no such run, the area becomes one, with a straight line from its highest to its lowest corner and an id that starts
+      with "osm:area/". That needs `elev`.
+    - An area without a name is left out.
+
+    Args:
+        parsed: The pistes, in local meters.
+        elev: Gives the elevation at x and y. None leaves lines in the order they're mapped.
+        tol: About how close two ends have to be to meet, in meters.
+
+    Returns:
+        The runs. No two have the same id.
     """
     groups: dict[tuple, list[Piece]] = defaultdict(list)
     display: dict[tuple, str] = {}
@@ -466,7 +617,18 @@ def build_runs(parsed: ParsedOSM, elev: Elev | None = None, tol: float = 0.5) ->
 
 
 def run_stats(run: Run, elev: Elev, step: float = 5.0, window: float = 30.0) -> dict:
-    """Horizontal length, vertical drop, mean and max slope (deg, over `window` m)."""
+    """Measure a run.
+
+    Args:
+        run: The run.
+        elev: Gives the elevation at x and y.
+        step: Meters between the points that are measured.
+        window: Length the steepest part is averaged over, in meters.
+
+    Returns:
+        A dict of `length_m`, which is the length on the map, `vertical_m`, `top_z`, `bottom_z`,
+        `mean_slope_deg` and `max_slope_deg`.
+    """
     pts, s = resample_polyline(run.centerline, step)
     z = np.asarray(elev(pts[:, 0], pts[:, 1]), float)
     length = float(s[-1])

@@ -32,13 +32,23 @@ class OSMError(RuntimeError):
 
 
 def user_agent() -> str:
-    """Says which program is asking. SKI_TERRAIN_CONTACT adds how to reach whoever runs it."""
+    """The User-Agent sent to Overpass, which says which program is asking.
+
+    If SKI_TERRAIN_CONTACT is set, it's added, so the server's operators can reach whoever runs this.
+    """
     contact = os.environ.get("SKI_TERRAIN_CONTACT", "").strip()
     return f"ski-terrain/{__version__} (+{HOME}{'; ' + contact if contact else ''})"
 
 
 def features_query(bbox_wsen: tuple[float, float, float, float]) -> str:
-    """Overpass QL for everything we use in a box, in one request."""
+    """Write the Overpass query for everything this package uses in a box.
+
+    Args:
+        bbox_wsen: (west, south, east, north) in degrees.
+
+    Returns:
+        One query, in Overpass QL.
+    """
     w, s, e, n = bbox_wsen
     return f"""[out:json][timeout:90][bbox:{s:.6f},{w:.6f},{n:.6f},{e:.6f}];
 (
@@ -63,7 +73,24 @@ def _wait(retry_after: str | None, attempt: int) -> float:
 
 
 def run_query(query: str, cache_file: Path, refresh: bool = False, attempts: int = 4, log=print) -> dict:
-    """The answer to an Overpass QL query, from cache_file if it's there."""
+    """Get the answer to an Overpass query, from the cache if it's there.
+
+    If the server is busy or can't be reached, this waits and asks again. SKI_TERRAIN_OVERPASS_URL
+    sets another server.
+
+    Args:
+        query: The query, in Overpass QL.
+        cache_file: Where the answer is kept.
+        refresh: Ask the server even if `cache_file` is there.
+        attempts: How many times to ask before giving up.
+        log: Called with a message before each wait.
+
+    Returns:
+        Overpass's JSON.
+
+    Raises:
+        OSMError: If the server refuses the query, or hasn't answered after `attempts` tries.
+    """
     if cache_file.exists() and not refresh:
         return json.loads(cache_file.read_text(encoding="utf-8"))
     url = os.environ.get("SKI_TERRAIN_OVERPASS_URL") or OVERPASS_URL

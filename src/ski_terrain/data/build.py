@@ -44,20 +44,46 @@ MAX_NODES = 8_000_000  # keeps a grid small enough to hold in memory anywhere, a
 
 
 def log_stderr(msg: str) -> None:
+    """Print a progress message to stderr, which leaves stdout to the results.
+
+    Args:
+        msg: The message.
+    """
     print(msg, file=sys.stderr, flush=True)
 
 
 def count(n: int, what: str) -> str:
-    """"1 run", "2 runs"."""
+    """Say how many there are of something.
+
+    Args:
+        n: How many.
+        what: The word for one of them. Its plural has to end in a plain "s".
+
+    Returns:
+        Such as "1 run" or "2 runs".
+    """
     return f"{n} {what}{'' if n == 1 else 's'}"
 
 
 def default_cache_root() -> Path:
+    """The folder that holds the areas: SKI_TERRAIN_CACHE_DIR if it's set, or ./cache."""
     return Path(os.environ.get("SKI_TERRAIN_CACHE_DIR", "cache"))
 
 
 def area_dir(name: str, cache_root: Path | None = None) -> Path:
-    """The folder of a fetched area. The name is a plain folder name, never a path."""
+    """The folder of an area, whether or not it has been fetched.
+
+    Args:
+        name: Name of the area. It's a plain folder name, never a path.
+        cache_root: Folder that holds the areas. None means `default_cache_root()`.
+
+    Returns:
+        The path.
+
+    Raises:
+        ValueError: If the name has anything but letters, digits, "-", "_" and "." in it, or doesn't
+            start with a letter or a digit.
+    """
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
         raise ValueError(f"{name!r} can't be a name: use letters, digits, '-', '_' and '.'")
     return Path(cache_root or default_cache_root()) / name
@@ -70,7 +96,24 @@ def area_dir(name: str, cache_root: Path | None = None) -> Path:
 
 @dataclass(frozen=True)
 class BBox:
-    """A box in degrees (WGS 84), in GeoJSON's order: west, south, east, north."""
+    """A box in degrees (WGS 84), in GeoJSON's order.
+
+    It can't cross the 180th meridian.
+
+    Attributes:
+        west: Longitude of the west edge. Negative in the United States, except in the far Aleutians
+            and Guam.
+        south: Latitude of the south edge.
+        east: Longitude of the east edge.
+        north: Latitude of the north edge.
+
+    Raises:
+        ValueError: If a number is out of range or isn't finite, or the edges are the wrong way round.
+
+    Example:
+        >>> BBox(-93.1, 45.0, -93.0, 45.1).epsg
+        32615
+    """
 
     west: float
     south: float
@@ -89,17 +132,31 @@ class BBox:
 
     @property
     def wsen(self) -> tuple[float, float, float, float]:
+        """(west, south, east, north)."""
         return (self.west, self.south, self.east, self.north)
 
     @property
     def epsg(self) -> int:
-        """The UTM zone under the middle of the box."""
+        """EPSG code of the UTM zone under the middle of the box."""
         zone = min(int(((self.west + self.east) / 2 + 180.0) // 6.0) + 1, 60)
         return (32600 if self.south + self.north >= 0 else 32700) + zone
 
 
 def auto_res(width_m: float, height_m: float, max_nodes: int = MAX_NODES) -> float:
-    """The finest of 2, 3, 4, 5, 6, 8 m that keeps a width x height grid under max_nodes."""
+    """Pick the finest resolution that keeps a grid small enough.
+
+    Args:
+        width_m: Width of the area, in meters.
+        height_m: Height of the area, in meters.
+        max_nodes: The most points the grid may have.
+
+    Returns:
+        2, 3, 4, 5 or 6 meters, or 8 if none of those will do. At 8 the grid can still be too big.
+
+    Example:
+        >>> auto_res(3000, 3000), auto_res(8000, 8000)
+        (2.0, 3.0)
+    """
     for r in (2.0, 3.0, 4.0, 5.0, 6.0):
         if (width_m / r + 1) * (height_m / r + 1) <= max_nodes:
             return r
@@ -107,7 +164,18 @@ def auto_res(width_m: float, height_m: float, max_nodes: int = MAX_NODES) -> flo
 
 
 def plan(bbox: BBox, res: float | None = None) -> demmod.Grid:
-    """The grid a box will be fetched on. No network. ValueError if it's too big."""
+    """Work out the grid a box will be fetched on, without using the network.
+
+    Args:
+        bbox: The box.
+        res: Meters between points, 1 or more. None picks 2, or more for a big box.
+
+    Returns:
+        A grid that covers the box. It can reach up to 100 m further west and south.
+
+    Raises:
+        ValueError: If `res` is less than 1, or the box is too small or has too many points.
+    """
     crs = f"EPSG:{bbox.epsg}"
     bounds = Transformer.from_crs("EPSG:4326", crs, always_xy=True).transform_bounds(*bbox.wsen, densify_pts=21)
     width, height = bounds[2] - bounds[0], bounds[3] - bounds[1]
@@ -128,10 +196,17 @@ def plan(bbox: BBox, res: float | None = None) -> demmod.Grid:
 
 
 def rasterize_surface(parsed: ParsedOSM, grid: demmod.Grid) -> np.ndarray:
-    """uint8 (ny, nx) SurfaceType grid, ROW 0 = SOUTH. Geometry in LOCAL coords.
+    """Paint the woods and pistes onto a grid.
 
-    Woods are burned first, then ungroomed pistes, then groomed on top: a piste
-    always wins over trees, and groomed wins over ungroomed.
+    Woods go first, then ungroomed pistes, then groomed ones, and each covers the ones before it. A
+    piste mapped as a line gets its tagged width, or the usual one for its difficulty.
+
+    Args:
+        parsed: The features, in the grid's local meters.
+        grid: The grid.
+
+    Returns:
+        (ny, nx) uint8 SurfaceType values, row 0 in the south.
     """
     shapes = {SurfaceType.UNGROOMED: [], SurfaceType.GROOMED: []}
     for p in parsed.pieces:
@@ -157,6 +232,13 @@ def rasterize_surface(parsed: ParsedOSM, grid: demmod.Grid) -> np.ndarray:
 
 
 def write_terrain(path: Path, z: np.ndarray, grid: demmod.Grid) -> None:
+    """Write terrain.npz, which has only elevation in it.
+
+    Args:
+        path: File to write. Its folder is made if it isn't there.
+        z: (ny, nx) elevations in meters, row 0 in the south. NaN where there's none.
+        grid: The grid `z` is on.
+    """
     assert z.shape == grid.shape
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(
@@ -173,13 +255,27 @@ def write_terrain(path: Path, z: np.ndarray, grid: demmod.Grid) -> None:
 
 
 def write_surface(path: Path, surface: np.ndarray, source: dict) -> None:
-    """The surface classes, with their credit and license in the file itself."""
+    """Write surface.npz, with the credit and license in the file itself.
+
+    Args:
+        path: File to write.
+        surface: (ny, nx) SurfaceType values, row 0 in the south.
+        source: Where they came from: one of the dicts in sources.py.
+    """
     np.savez_compressed(path, surface=surface.astype(np.uint8), attribution=np.array(source["attribution"]),
                         license=np.array(source["license"]))
 
 
 def load_terrain_arrays(directory: Path | str) -> dict:
-    """terrain.npz, and surface.npz if there is one (else `surface` is None), as plain Python types."""
+    """Read terrain.npz, and surface.npz if there is one.
+
+    Args:
+        directory: The area's folder.
+
+    Returns:
+        A dict of the arrays `z` and `surface`, the floats `x0`, `y0`, `dx`, `dy`, `origin_e` and
+        `origin_n`, and the string `crs`. `surface` is None without surface.npz.
+    """
     d = Path(directory)
     with np.load(d / TERRAIN_FILE, allow_pickle=False) as f:
         out = {"z": f["z"], "crs": str(f["crs"]), **{k: float(f[k]) for k in ("x0", "y0", "dx", "dy", "origin_e", "origin_n")}}
@@ -195,6 +291,14 @@ def _xy_list(a: np.ndarray | None):
 
 
 def run_to_json(r: Run) -> dict:
+    """A run as it's written in runs.json.
+
+    Args:
+        r: The run.
+
+    Returns:
+        A dict of its fields, with coordinates rounded to the millimeter.
+    """
     return {
         "id": r.id,
         "name": r.name,
@@ -207,10 +311,26 @@ def run_to_json(r: Run) -> dict:
 
 
 def lift_to_json(lf: Lift) -> dict:
+    """A lift as it's written in runs.json.
+
+    Args:
+        lf: The lift.
+
+    Returns:
+        A dict of its fields, with coordinates rounded to the millimeter.
+    """
     return {"id": lf.id, "name": lf.name, "type": lf.type, "line": _xy_list(lf.line)}
 
 
 def write_runs(path: Path, runs: list[Run], lifts: list[Lift], source: dict) -> None:
+    """Write runs.json, with the credit and license in the file itself.
+
+    Args:
+        path: File to write. Its folder is made if it isn't there.
+        runs: The runs.
+        lifts: The lifts.
+        source: Where they came from: one of the dicts in sources.py.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     doc = {"attribution": source["attribution"], "license": source["license"], "license_url": source.get("license_url"),
            "runs": [run_to_json(r) for r in runs], "lifts": [lift_to_json(lf) for lf in lifts]}
@@ -223,7 +343,14 @@ def _runs_doc(directory: Path | str) -> dict:
 
 
 def load_runs(directory: Path | str) -> list[Run]:
-    """The runs of a fetched area. Empty if it was fetched without OpenStreetMap."""
+    """Read the runs of an area.
+
+    Args:
+        directory: The area's folder.
+
+    Returns:
+        The runs. Empty if there are none, and also if it was fetched without OpenStreetMap.
+    """
     return [
         Run(
             id=d["id"],
@@ -239,10 +366,26 @@ def load_runs(directory: Path | str) -> list[Run]:
 
 
 def load_lifts(directory: Path | str) -> list[Lift]:
+    """Read the lifts of an area.
+
+    Args:
+        directory: The area's folder.
+
+    Returns:
+        The lifts. Empty if there are none, and also if it was fetched without OpenStreetMap.
+    """
     return [Lift(d["id"], d.get("name"), d["type"], np.asarray(d["line"], np.float64)) for d in _runs_doc(directory)["lifts"]]
 
 
 def load_meta(directory: Path | str) -> dict:
+    """Read an area's meta.json.
+
+    Args:
+        directory: The area's folder.
+
+    Returns:
+        What's in it (docs/format.md).
+    """
     return json.loads((Path(directory) / META_FILE).read_text(encoding="utf-8"))
 
 
@@ -258,10 +401,27 @@ def _key(*parts) -> str:
 
 def fetch(name: str, bbox: BBox, cache_root: Path | None = None, res: float | None = None, use_osm: bool = True,
           refresh: bool = False, log=log_stderr) -> dict:
-    """Fetch the elevation in a box, and what OpenStreetMap has there, into cache/<name>/. Returns meta.json.
+    """Fetch the elevation in a box, and what OpenStreetMap has there, into cache/<name>/.
 
-    res None picks the grid: 2 m, or coarser for a big box. Downloads are kept in raw/ and used
-    again; `refresh` fetches them anew.
+    None of the area's files are replaced until every download has worked, so a failure leaves the
+    last good ones alone.
+
+    Args:
+        name: What to call the area. One with this name is replaced.
+        bbox: The box.
+        cache_root: Folder that holds the areas. None means `default_cache_root()`.
+        res: Meters between points. None picks 2, or more for a big box.
+        use_osm: Whether to get runs, lifts and woods from OpenStreetMap.
+        refresh: Download again instead of using the earlier downloads in raw/.
+        log: Called with each progress message.
+
+    Returns:
+        What's in meta.json.
+
+    Raises:
+        ValueError: If the name or the box can't be used.
+        RuntimeError: If USGS 3DEP has no elevation for the box, or doesn't answer.
+        OSMError: If OpenStreetMap's data can't be fetched. It's a RuntimeError too.
     """
     out_dir = area_dir(name, cache_root)
     grid = plan(bbox, res)

@@ -5,7 +5,7 @@
     surface.b64.txt    pistes and woods, one byte per point (from OpenStreetMap: ODbL)
     NOTICE.txt         whose data it is, and on what terms: keep it with the files
 
-Coordinates are local metres. The box, the projection and the name stay behind in meta.json.
+Coordinates are local meters. The box, the projection and the name stay behind in meta.json.
 """
 
 from __future__ import annotations
@@ -26,7 +26,16 @@ FILES = {"coef": "coef.b64.txt", "surface": "surface.b64.txt"}
 
 
 def export_area(area_dir: str | Path, out: str | Path, snow_sigma_m: float = 3.0) -> dict:
-    """Write a fetched area's export to `out`. Returns what's in terrain.json."""
+    """Write a fetched area as the files listed at the top of this module.
+
+    Args:
+        area_dir: The area's folder, such as cache/my-hill.
+        out: Folder to write to. It's made if it isn't there.
+        snow_sigma_m: Smoothing, in meters. 0 turns it off.
+
+    Returns:
+        What's in terrain.json.
+    """
     area_dir, out = Path(area_dir), Path(out)
     meta = load_meta(area_dir)
     hf = Heightfield.load(area_dir, snow_sigma_m=snow_sigma_m)
@@ -59,7 +68,17 @@ def export_area(area_dir: str | Path, out: str | Path, snow_sigma_m: float = 3.0
 
 
 def load_export(folder: str | Path) -> Heightfield:
-    """Read an export back. It needs no scipy, and is what a reader in another language has to do."""
+    """Read an export back, without scipy. A reader in another language has to do the same steps.
+
+    Args:
+        folder: The folder `export_area` wrote.
+
+    Returns:
+        The heightfield, in local coordinates only: an export doesn't say where on Earth it is.
+
+    Raises:
+        ValueError: If the export is in a format this version doesn't read.
+    """
     folder = Path(folder)
     doc = json.loads((folder / "terrain.json").read_text(encoding="utf-8"))
     if doc.get("format") != FORMAT:

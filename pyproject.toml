@@ -33,5 +33,5 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-addopts = "--import-mode=importlib"
+testpaths = ["tests", "src"]
+addopts = "--import-mode=importlib --doctest-modules"  # runs the examples in the docstrings

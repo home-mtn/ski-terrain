@@ -26,7 +26,15 @@ TRAIL_HALF_WIDTH = 15.0
 
 
 def cached(area: str, cache_root: str | Path = "cache") -> Path | None:
-    """An area's folder in the cache, or None if it hasn't been fetched. The demo's is made on the spot."""
+    """Find an area in the cache. The demo is made if it isn't there yet.
+
+    Args:
+        area: Name of the area.
+        cache_root: Folder that holds the areas.
+
+    Returns:
+        The area's folder, or None if it hasn't been fetched.
+    """
     d = Path(cache_root) / area
     if area == AREA and not (d / "terrain.npz").exists():
         build_demo_cache(cache_root)
@@ -34,6 +42,15 @@ def cached(area: str, cache_root: str | Path = "cache") -> Path | None:
 
 
 def build_demo_cache(cache_root: str | Path, res: float = 2.0) -> Path:
+    """Make the demo area, in the same files as a fetched one.
+
+    Args:
+        cache_root: Folder that holds the areas.
+        res: Meters between points.
+
+    Returns:
+        The demo's folder.
+    """
     from rasterio import features
     from shapely.geometry import LineString
 

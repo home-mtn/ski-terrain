@@ -58,7 +58,7 @@ def _fill_nodata(z: NDArray[np.float64]) -> tuple[NDArray[np.float64], NDArray[n
 
 
 def _snow_smooth(z: NDArray[np.float64], sigma_m: float, dx: float, dy: float) -> NDArray[np.float64]:
-    """Gaussian smoothing with sigma in metres. Planes are preserved exactly (odd-reflect pad)."""
+    """Gaussian smoothing with sigma in meters. Planes are preserved exactly (odd-reflect pad)."""
     if sigma_m <= 0:
         return z
     sy, sx = sigma_m / dy, sigma_m / dx
@@ -83,9 +83,36 @@ def _basis(t):
 
 
 class Heightfield:
-    """Snow-smoothed bare-earth heightfield with C2 cubic B-spline sampling.
+    """Bare-earth ground, smoothed like snow, that can be sampled anywhere.
 
-    Implements interfaces.TerrainSurface. Construct with `from_array` or `load`.
+    Implements interfaces.TerrainSurface with a cubic B-spline, which is C2-continuous. Points without
+    elevation take the height of the nearest point that has one, and are OUT_OF_BOUNDS in `surface`.
+
+    Args:
+        z: (ny, nx) elevations in meters, row 0 in the south. NaN where there's none.
+        x0: Local x of z[0, 0], in meters.
+        y0: Local y of z[0, 0], in meters.
+        dx: Meters between columns.
+        dy: Meters between rows.
+        surface: (ny, nx) SurfaceType values. None gives every point `default_surface`.
+        snow_sigma_m: Standard deviation of the Gaussian smoothing, in meters. 0 turns it off.
+        default_surface: What every point is when `surface` is None.
+        crs: Projection the local coordinates come from, such as "EPSG:32615".
+        origin_e: Easting of local x = 0 in `crs`.
+        origin_n: Northing of local y = 0 in `crs`.
+
+    Raises:
+        ValueError: If `z` isn't a grid of at least 2 x 2, has no elevation in it, or doesn't match
+            `surface`, or if `dx` or `dy` isn't positive.
+
+    Example:
+        >>> import numpy as np
+        >>> ramp = np.tile(np.arange(5) * 10.0, (4, 1))  # rises 1 m for each meter east
+        >>> hill = Heightfield(ramp, x0=0, y0=0, dx=10, dy=10)
+        >>> round(hill.height(15, 5), 6)
+        15.0
+        >>> [round(v, 6) + 0.0 for v in hill.gradient(15, 5)]
+        [1.0, 0.0]
     """
 
     def __init__(
@@ -143,6 +170,21 @@ class Heightfield:
 
     @classmethod
     def from_array(cls, z, x0, y0, dx, dy, surface=None, snow_sigma_m: float = 0.0, **kw) -> "Heightfield":
+        """The same as calling Heightfield, whose docstring describes the arguments.
+
+        Args:
+            z: Elevations.
+            x0: Local x of z[0, 0].
+            y0: Local y of z[0, 0].
+            dx: Meters between columns.
+            dy: Meters between rows.
+            surface: SurfaceType values, or None.
+            snow_sigma_m: Smoothing, in meters.
+            **kw: `default_surface`, `crs`, `origin_e` and `origin_n`.
+
+        Returns:
+            The heightfield.
+        """
         return cls(z, x0, y0, dx, dy, surface=surface, snow_sigma_m=snow_sigma_m, **kw)
 
     @classmethod
@@ -157,10 +199,25 @@ class Heightfield:
         snow_sigma_m: float = 0.0,
         **kw,
     ) -> "Heightfield":
-        """Rebuild a Heightfield from coefficients made by `coefficients()` (no scipy).
+        """Rebuild a heightfield from what `coefficients()` returned, without scipy.
 
-        coef has shape (ny + 2P, nx + 2P), P = _SPLINE_PAD, and surface (ny, nx).
-        An export has the coefficients instead of raw z (see export.py).
+        Exports hold these coefficients in place of elevations (export.py).
+
+        Args:
+            coef: (ny + 2P, nx + 2P) spline coefficients, where P is the padding, _SPLINE_PAD.
+            x0: Local x of the first point, in meters.
+            y0: Local y of the first point, in meters.
+            dx: Meters between columns.
+            dy: Meters between rows.
+            surface: (ny, nx) SurfaceType values. OUT_OF_BOUNDS marks points without elevation.
+            snow_sigma_m: The smoothing already in `coef`. It's recorded, not applied again.
+            **kw: `crs`, `origin_e` and `origin_n`, as for Heightfield. Anything else is ignored.
+
+        Returns:
+            The heightfield.
+
+        Raises:
+            ValueError: If the shapes of `coef` and `surface` don't go together.
         """
         self = cls.__new__(cls)
         coef = np.asarray(coef, dtype=np.float64)
@@ -184,14 +241,26 @@ class Heightfield:
         return self
 
     def coefficients(self) -> NDArray[np.float64]:
-        """The padded B-spline coefficient grid (see from_coefficients)."""
+        """The padded grid of spline coefficients that `from_coefficients` takes. Not a copy."""
         return self._coef
 
     def crop(self, xmin: float, ymin: float, xmax: float, ymax: float) -> "Heightfield":
-        """A sub-grid covering [xmin, xmax] x [ymin, ymax], clipped to bounds.
+        """Cut out a box, clipped to `bounds` and grown to whole cells.
 
-        Exact: the coefficient block is sliced, not re-fitted, so heights and
-        derivatives inside the crop are bit-identical to the original's.
+        The coefficients are sliced, not fitted again, so inside the crop heights and derivatives stay
+        the same.
+
+        Args:
+            xmin: West edge, in local meters.
+            ymin: South edge.
+            xmax: East edge.
+            ymax: North edge.
+
+        Returns:
+            A new heightfield in the same local coordinates.
+
+        Raises:
+            ValueError: If the box doesn't overlap this heightfield.
         """
         i0 = max(0, int(math.floor((xmin - self.x0) * self._idx)))
         j0 = max(0, int(math.floor((ymin - self.y0) * self._idy)))
@@ -209,7 +278,18 @@ class Heightfield:
 
     @classmethod
     def load(cls, cache_dir: str | Path, snow_sigma_m: float = 3.0) -> "Heightfield":
-        """Load a fetched area: `terrain.npz`, and the surface classes in `surface.npz` if there are any."""
+        """Load a fetched area: terrain.npz, and surface.npz if there is one.
+
+        Args:
+            cache_dir: The area's folder, such as cache/my-hill.
+            snow_sigma_m: Smoothing, in meters. 0 turns it off.
+
+        Returns:
+            The heightfield. Without surface.npz, all of its ground is OFF_PISTE.
+
+        Raises:
+            FileNotFoundError: If the folder has no terrain.npz.
+        """
         d = Path(cache_dir)
         p = d / "terrain.npz"
         if not p.exists():
@@ -231,18 +311,22 @@ class Heightfield:
 
     @property
     def bounds(self) -> tuple[float, float, float, float]:
+        """(xmin, ymin, xmax, ymax) of the outermost points, in local meters."""
         return (self.x0, self.y0, self._xmax, self._ymax)
 
     @property
     def shape(self) -> tuple[int, int]:
+        """(ny, nx): rows, then columns."""
         return (self.ny, self.nx)
 
     def height(self, x: ArrayLike, y: ArrayLike):
+        """See TerrainSurface.height. Points outside `bounds` get the height at the edge."""
         if np.ndim(x) == 0 and np.ndim(y) == 0:
             return self._height_scalar(float(x), float(y))
         return self._eval_array(x, y)[0]
 
     def gradient(self, x: ArrayLike, y: ArrayLike):
+        """See TerrainSurface.gradient. Points outside `bounds` get the gradient at the edge."""
         if np.ndim(x) == 0 and np.ndim(y) == 0:
             s = self.sample(float(x), float(y))
             return (s[1], s[2])
@@ -250,6 +334,7 @@ class Heightfield:
         return (r[1], r[2])
 
     def hessian(self, x: ArrayLike, y: ArrayLike):
+        """See TerrainSurface.hessian. Points outside `bounds` get the Hessian at the edge."""
         if np.ndim(x) == 0 and np.ndim(y) == 0:
             s = self.sample(float(x), float(y))
             return (s[3], s[4], s[5])
@@ -257,6 +342,7 @@ class Heightfield:
         return (r[3], r[4], r[5])
 
     def surface_type(self, x: ArrayLike, y: ArrayLike):
+        """See TerrainSurface.surface_type. This is the class of the nearest grid point."""
         if np.ndim(x) == 0 and np.ndim(y) == 0:
             x = float(x)
             y = float(y)
@@ -321,7 +407,7 @@ class Heightfield:
         return h / 36.0
 
     def sample(self, x: float, y: float) -> tuple[float, float, float, float, float, float]:
-        """Fused scalar query: (h, h_x, h_y, h_xx, h_xy, h_yy). Fastest way to get everything."""
+        """See TerrainSurface.sample. The fastest way to get everything at one point."""
         r, c, tx, ty = self._cell(x, y)
         b = self._coef[r : r + 4, c : c + 4].tolist()
         (wx0, wx1, wx2, wx3), (dx0, dx1, dx2, dx3), (ex0, ex1, ex2, ex3) = _basis(tx)
@@ -392,14 +478,16 @@ class Heightfield:
 
     @property
     def node_x(self) -> NDArray[np.float64]:
+        """Local x of each column, in meters."""
         return self.x0 + np.arange(self.nx) * self.dx
 
     @property
     def node_y(self) -> NDArray[np.float64]:
+        """Local y of each row, in meters, from the south."""
         return self.y0 + np.arange(self.ny) * self.dy
 
     def node_heights(self) -> NDArray[np.float64]:
-        """Snow-smoothed heights at the grid nodes (exactly what the spline interpolates)."""
+        """(ny, nx) heights at the grid points, after smoothing. The spline passes through these."""
         P = _SPLINE_PAD
         c = self._coef[P - 1 : P + self.ny + 1, P - 1 : P + self.nx + 1]
         # Separable [1, 4, 1]/6 stencil = B-spline value at integer knots.
@@ -407,7 +495,7 @@ class Heightfield:
         return (t[:-2, :] + 4.0 * t[1:-1, :] + t[2:, :]) / 6.0
 
     def node_gradient(self) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-        """Analytic (h_x, h_y) at every grid node."""
+        """(h_x, h_y) at the grid points, as two (ny, nx) arrays."""
         P = _SPLINE_PAD
         c = self._coef[P - 1 : P + self.ny + 1, P - 1 : P + self.nx + 1]
         # d/dx at knots: (c[i+1]-c[i-1])/2 along x, then [1,4,1]/6 along y.
@@ -418,14 +506,15 @@ class Heightfield:
         return gx * self._idx, gy * self._idy
 
     def slope_deg(self) -> NDArray[np.float64]:
-        """Slope angle at every node, degrees."""
+        """(ny, nx) steepness at the grid points, in degrees from flat."""
         gx, gy = self.node_gradient()
         return np.degrees(np.arctan(np.hypot(gx, gy)))
 
     def aspect_deg(self) -> NDArray[np.float64]:
-        """Compass direction the slope FACES (downhill direction), degrees clockwise from north.
+        """The compass direction each grid point faces, which is downhill.
 
-        0 = north-facing, 90 = east-facing. NaN where the surface is flat.
+        Returns:
+            (ny, nx) degrees clockwise from north: 0 faces north and 90 faces east. NaN where it's flat.
         """
         gx, gy = self.node_gradient()
         a = np.degrees(np.arctan2(-gx, -gy)) % 360.0
@@ -433,9 +522,15 @@ class Heightfield:
         return a
 
     def hillshade(self, azimuth_deg: float = 315.0, altitude_deg: float = 45.0, z_factor: float = 1.0):
-        """Lambertian hillshade in [0, 1] (row 0 = south; use origin='lower' when plotting).
+        """Shade the ground as if lit from one side.
 
-        azimuth is the compass direction the light comes FROM (315 = NW, cartographic default).
+        Args:
+            azimuth_deg: Compass direction the light comes from. 315, the northwest, is usual on maps.
+            altitude_deg: Height of the light above the horizon, in degrees.
+            z_factor: Vertical exaggeration.
+
+        Returns:
+            (ny, nx) brightness from 0 to 1. Row 0 is in the south, so plot it with origin="lower".
         """
         gx, gy = self.node_gradient()
         gx = gx * z_factor
@@ -455,12 +550,19 @@ class Heightfield:
         stride: int = 1,
         bbox: tuple[float, float, float, float] | None = None,
     ) -> tuple[NDArray[np.float32], NDArray[np.uint32], NDArray[np.float32]]:
-        """Triangle mesh of the snow-smoothed surface for rendering.
+        """Triangle mesh of the smoothed surface, for rendering.
 
-        Returns (vertices (N,3) float32, triangles (M,3) uint32, normals (N,3) float32).
-        Vertices are row-major (south to north, then west to east). Triangles wind
-        counter-clockwise viewed from above, so face normals point +z. `bbox` =
-        (xmin, ymin, xmax, ymax) in local metres crops the mesh.
+        Args:
+            stride: Use every stride-th point. The far edges are always included.
+            bbox: (xmin, ymin, xmax, ymax) to cut out, in local meters. None means everything.
+
+        Returns:
+            (vertices, triangles, normals). Vertices and normals are (N, 3) float32, row by row from the
+            south and west to east in each row. Triangles are (M, 3) uint32 indices, counter-clockwise
+            seen from above.
+
+        Raises:
+            ValueError: If `stride` is less than 1, or `bbox` doesn't overlap the heightfield.
         """
         if stride < 1:
             raise ValueError("stride must be >= 1")
@@ -505,6 +607,7 @@ class Heightfield:
     # ------------------------------------------------------------------ #
 
     def nbytes(self) -> int:
+        """Memory the arrays take, in bytes."""
         return int(self._coef.nbytes + self.surface.nbytes + self.nodata.nbytes)
 
     def __repr__(self) -> str:

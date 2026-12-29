@@ -18,6 +18,17 @@ DIFFICULTY_STYLE = {
 
 
 def draw(area_dir: Path, out: Path, title: str, dpi: int = 200) -> Path:
+    """Draw a fetched area as a PNG, with the credits on the picture.
+
+    Args:
+        area_dir: The area's folder, such as cache/my-hill.
+        out: File to write. Its folder is made if it isn't there.
+        title: What to call the area in the title.
+        dpi: Dots per inch. The map is 12 inches wide.
+
+    Returns:
+        `out`.
+    """
     import matplotlib
 
     matplotlib.use("Agg")

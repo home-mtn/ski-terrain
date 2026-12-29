@@ -40,5 +40,12 @@ without a network, use the made-up area `demo`.
 places in them. Units are meters, x is east, y is north, and row 0 of every grid is the southernmost.
 OpenStreetMap's data and the elevation always go in separate files.
 
-Two skills in [.claude/skills](.claude/skills/README.md) cover the writing: `humanizer` for
-documents, and `better-microcopy` for what the commands print.
+Three skills in [.claude/skills](.claude/skills/README.md) cover the writing: `humanizer` for
+documents, `better-microcopy` for what the commands print, and `python-docstrings` for docstrings.
+Two exceptions to the last one:
+
+- Leave types out of `Args` and `Returns`. The signature has them. Say the unit, the shape of an
+  array and what None means.
+- One line is enough for a `cmd_` function, and for a method that's described in `TerrainSurface`.
+
+The examples in docstrings run with the tests.

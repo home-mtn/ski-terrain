@@ -44,6 +44,7 @@ def _print(args, doc: dict, text: str) -> int:
 
 
 def cmd_fetch(args) -> int:
+    """Run `fetch`: download an area, or with --dry-run only show its grid."""
     from ski_terrain.data import build
 
     bbox = _bbox(args)
@@ -65,6 +66,7 @@ def cmd_fetch(args) -> int:
 
 
 def cmd_info(args) -> int:
+    """Run `info`: print the size, elevation, slope and surface of an area."""
     import numpy as np
 
     from ski_terrain.data.build import load_meta
@@ -96,6 +98,7 @@ def cmd_info(args) -> int:
 
 
 def cmd_runs(args) -> int:
+    """Run `runs`: print a table of the runs, and count the lifts."""
     from ski_terrain.data.build import RUNS_FILE, count, load_lifts, load_meta, load_runs, load_terrain_arrays
     from ski_terrain.data.dem import bilinear_sampler
     from ski_terrain.data.pistes import run_stats
@@ -121,6 +124,7 @@ def cmd_runs(args) -> int:
 
 
 def cmd_map(args) -> int:
+    """Run `map`: draw an area as a PNG."""
     from ski_terrain.map import draw
 
     out = draw(_dir(args), args.out or Path("out") / f"{args.name}.png", title=args.name, dpi=args.dpi)
@@ -128,6 +132,7 @@ def cmd_map(args) -> int:
 
 
 def cmd_export(args) -> int:
+    """Run `export`: write an area as small text files."""
     from ski_terrain.export import export_area
 
     out = args.out or Path("out") / args.name
@@ -136,6 +141,7 @@ def cmd_export(args) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """The parser for the whole command line. Each subcommand sets `func` to its cmd_ function."""
     parser = argparse.ArgumentParser(prog="ski-terrain", description="Real ski terrain from open data, for any box in the United States.")
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", metavar="<command>", required=True)
@@ -186,6 +192,18 @@ def _split_bbox(argv: list[str]) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the command line.
+
+    Args:
+        argv: The arguments, without the program's name. None reads them from sys.argv.
+
+    Returns:
+        The exit code, 0.
+
+    Raises:
+        SystemExit: For a mistake or a failure, with the message to print, and after --help or
+            --version.
+    """
     args = build_parser().parse_args(_split_bbox(sys.argv[1:] if argv is None else argv))
     return int(args.func(args) or 0)
 
