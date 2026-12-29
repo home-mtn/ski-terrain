@@ -22,7 +22,7 @@ SYNTHETIC = {"id": "synthetic", "name": "Made up by ski-terrain", "license": "MI
 NOTICE = """\
 {head}
 
-{usgs}: public domain. {usgs_url}
+{usgs} (public domain). {usgs_url}
 """
 OSM_NOTICE = """
 {files} contain information from OpenStreetMap, © OpenStreetMap contributors, which is

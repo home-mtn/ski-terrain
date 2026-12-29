@@ -29,7 +29,8 @@ as an area, and the OpenStreetMap elements it came from. Pieces with the same na
 an end are joined. Runs are cut at the edge of the grid, and lifts aren't.
 
 **`meta.json`**: the box, the grid, when it was fetched, how old OpenStreetMap's data was, and
-in `sources`, which files are whose. **`NOTICE.txt`** says the last part for people.
+in `sources`, which files are whose. `runs` and `lifts` are how many there are, or null with
+`--no-osm`. **`NOTICE.txt`** says the last part for people.
 **`raw/`** keeps the downloads, so a second run doesn't fetch them again.
 
 ## What `export` writes, in `out/<name>/`

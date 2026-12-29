@@ -14,7 +14,8 @@ go to stderr, and the exit code is 0 only if it worked.
 3. Fetch it: the same command without `--dry-run`. It can take a few minutes.
 4. Read it: `info NAME --json`, `runs NAME --json`, `map NAME`, `export NAME --json`.
 
-`NAME` is a folder name you choose: letters, digits, `-`, `_` and `.`. To try the commands
+`NAME` is a folder name you choose: letters, digits, `-`, `_` and `.`. Using one again replaces
+what was fetched under it. To try the commands
 without a network, use the made-up area `demo`.
 
 ## Rules
@@ -35,6 +36,9 @@ without a network, use the made-up area `demo`.
 
 ## Working on the code
 
-`uv run pytest` runs the tests, which need no network. Keep it that way: use made-up places in
-tests. Units are meters, x is east, y is north, and row 0 of every grid is the southernmost.
-OpenStreetMap's data and the elevation go in separate files, always.
+`uv run pytest` runs the tests. They need no network, and new ones shouldn't either. Use made-up
+places in them. Units are meters, x is east, y is north, and row 0 of every grid is the southernmost.
+OpenStreetMap's data and the elevation always go in separate files.
+
+Two skills in [.claude/skills](.claude/skills/README.md) cover the writing: `humanizer` for
+documents, and `better-microcopy` for what the commands print.

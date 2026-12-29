@@ -47,6 +47,11 @@ def log_stderr(msg: str) -> None:
     print(msg, file=sys.stderr, flush=True)
 
 
+def count(n: int, what: str) -> str:
+    """"1 run", "2 runs"."""
+    return f"{n} {what}{'' if n == 1 else 's'}"
+
+
 def default_cache_root() -> Path:
     return Path(os.environ.get("SKI_TERRAIN_CACHE_DIR", "cache"))
 
@@ -77,9 +82,10 @@ class BBox:
         if not all(math.isfinite(v) for v in self.wsen):
             raise ValueError("a bounding box is four numbers: west south east north")
         if abs(s) > 90 or abs(n) > 90 or abs(w) > 180 or abs(e) > 180:
-            raise ValueError(f"{self.wsen} isn't on Earth. The order is west south east north, in degrees")
+            raise ValueError(f"{self.wsen} is out of range. The order is west south east north, in degrees")
         if w >= e or s >= n:
-            raise ValueError(f"{self.wsen} is inside out. The order is west south east north, in degrees")
+            raise ValueError(f"{self.wsen}: west has to be less than east, and south less than north. "
+                             "The order is west south east north, in degrees")
 
     @property
     def wsen(self) -> tuple[float, float, float, float]:
@@ -109,7 +115,7 @@ def plan(bbox: BBox, res: float | None = None) -> demmod.Grid:
         raise ValueError("the resolution can't be finer than 1 m")
     grid = demmod.make_grid(bounds, res or auto_res(width, height), crs)
     if min(grid.shape) < 10:
-        raise ValueError(f"the box is only {width:.0f} x {height:.0f} m")
+        raise ValueError(f"the box is only {width:.0f} x {height:.0f} m, which is too small for a grid")
     if grid.nx * grid.ny > MAX_NODES:
         raise ValueError(f"the box is {width / 1000:.1f} x {height / 1000:.1f} km, or {grid.nx} x {grid.ny} points at "
                          f"{grid.dx:g} m. The most is {MAX_NODES:,}: use a smaller box or a coarser --res")
@@ -274,11 +280,12 @@ def fetch(name: str, bbox: BBox, cache_root: Path | None = None, res: float | No
             break
         except Exception as e:  # py3dep raises ServiceUnavailableError for a bad tile
             if k == len(tries) - 1:
-                raise RuntimeError(f"USGS 3DEP didn't serve this box ({type(e).__name__}). It only covers the United States.") from e
+                raise RuntimeError(f"USGS 3DEP sent no elevation for this box ({type(e).__name__}). It may be down, "
+                                   "or the box may be outside the United States, which is all it covers.") from e
             log(f"      {r} m failed ({type(e).__name__}); trying {tries[k + 1]} m ...")
     z = demmod.load_dem_to_grid(tif, grid)
     if np.isnan(z).all():
-        raise RuntimeError("there's no elevation in this box. USGS 3DEP only covers the United States.")
+        raise RuntimeError("USGS 3DEP has no elevation in this box. It only covers the United States.")
     nan_frac = float(np.isnan(z).mean())
     log(f"      {np.nanmin(z):.0f} .. {np.nanmax(z):.0f} m, {nan_frac:.2%} without data")
 
@@ -300,7 +307,7 @@ def fetch(name: str, bbox: BBox, cache_root: Path | None = None, res: float | No
         lifts = parsed.lifts
         surface = rasterize_surface(parsed, grid)
         used.append({**sources.OSM, "files": [RUNS_FILE, SURFACE_FILE]})
-        log(f"      {len(runs)} runs, {len(lifts)} lifts, {len(parsed.forests)} woods")
+        log(f"      {count(len(runs), 'run')}, {count(len(lifts), 'lift')}, {count(len(parsed.forests), 'wood')}")
     else:
         log("[3/3] Without OpenStreetMap: elevation only")
 
@@ -323,8 +330,8 @@ def fetch(name: str, bbox: BBox, cache_root: Path | None = None, res: float | No
         "vertical_datum": "NAVD88",
         "nodata_fraction": nan_frac,
         "dem_request_resolution_m": src_res,
-        "runs": len(runs),
-        "lifts": len(lifts),
+        "runs": len(runs) if use_osm else None,  # None: nobody looked. 0: there are none
+        "lifts": len(lifts) if use_osm else None,
         "osm_timestamp": stamp,
         "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "attribution": sources.credit(used),

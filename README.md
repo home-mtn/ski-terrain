@@ -1,14 +1,14 @@
 # ski-terrain
 
-Real ski terrain from open data. Give it a bounding box in the United States, and it gives
-you the ground, the trails, the lifts and the woods.
+Real ski terrain from open data. Give it a bounding box in the United States and you get
+the ground, trails, lifts and woods.
 
-- **Elevation** from the U.S. Geological Survey's 3D Elevation Program (3DEP): bare earth,
+- Elevation from the U.S. Geological Survey's 3D Elevation Program (3DEP): bare earth,
   laser-scanned at 1 m in much of the country.
-- **Trails, lifts and woods** from [OpenStreetMap](https://www.openstreetmap.org/copyright),
+- Trails, lifts and woods from [OpenStreetMap](https://www.openstreetmap.org/copyright),
   if you want them.
-- **A smooth surface** you can ask for height, slope and curvature at any point.
-- **An export** in a few small text files that any language can read.
+- A smooth surface you can ask for height, slope and curvature at any point.
+- An export in a few small text files that any language can read.
 
 ## Install
 
@@ -22,14 +22,15 @@ uv sync
 
 ## Use
 
-There's a made-up hill called `demo` to try things on. It needs no network:
+To try it without a network, use the made-up hill called `demo`:
 
 ```sh
 uv run ski-terrain info demo
 uv run ski-terrain map demo
 ```
 
-For a real place, give a name of your own and a box: west, south, east, north, in degrees.
+For a real place, pick a name and a box: west, south, east, north, in degrees. Fetching with a
+name you've used before replaces that area.
 
 ```sh
 uv run ski-terrain fetch my-hill --bbox W S E N
@@ -49,12 +50,12 @@ uv run ski-terrain export my-hill
 Useful with `fetch`:
 
 - `--dry-run` says how big the grid would be, and fetches nothing.
-- `--no-osm` leaves OpenStreetMap out, so you get public-domain elevation and nothing else.
+- `--no-osm` leaves OpenStreetMap out, so you get only public-domain elevation.
 - `--res 3` sets the distance between points in meters. Without it, that's 2 m, or more for a
   big box. The most is 8 million points.
 
-Every command takes `--json`. Results go to stdout, progress goes to stderr, and nothing asks
-a question. AI agents can start with [AGENTS.md](AGENTS.md).
+Every command takes `--json`. Results go to stdout and progress to stderr, and no command
+waits for input. AI agents can start with [AGENTS.md](AGENTS.md).
 
 In Python:
 
@@ -71,8 +72,8 @@ height, dx, dy, dxx, dxy, dyy = hill.sample(1200.0, 800.0)  # local meters
 
 ## Whose data it is
 
-The code is under the [MIT license](LICENSE). The data isn't ours, and there's none in this
-repository. What you fetch has its own terms:
+The code is under the [MIT license](LICENSE). This repository has no terrain data in it, and
+what you fetch has its own terms:
 
 | Data | Files | Terms |
 |---|---|---|
@@ -86,10 +87,10 @@ If you publish something made with the OpenStreetMap files:
 - **Share alike.** A database you make from them stays under the ODbL, and you have to offer
   it to the people you give it to.
 
-To make that easy, OpenStreetMap's data is never mixed into the elevation files. Each folder
+OpenStreetMap's data is never mixed into the elevation files. Each folder
 has a `NOTICE.txt` that says which file is whose, `meta.json` and `terrain.json` say the same
 for programs, and maps have the credit on them. Keep those when you pass the files on. This
-is a summary and not legal advice: the license is what counts.
+is a summary, not legal advice. The license is what counts.
 
 `fetch` gets OpenStreetMap's data from the [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API),
 which volunteers run for everyone. It asks once for each box and keeps the answer, says who it

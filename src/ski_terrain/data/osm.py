@@ -24,6 +24,7 @@ OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 HOME = "https://github.com/home-mtn/ski-terrain"
 BUSY = {429, 502, 503, 504}
 MAX_WAIT_S = 120.0
+KEPT = "The elevation is downloaded and will be used again. To go on without OpenStreetMap, add --no-osm."
 
 
 class OSMError(RuntimeError):
@@ -82,11 +83,12 @@ def run_query(query: str, cache_file: Path, refresh: bool = False, attempts: int
             elif r.status_code in BUSY:
                 why, retry_after = f"HTTP {r.status_code}", r.headers.get("Retry-After")
             else:
-                raise OSMError(f"{url} refused the query: HTTP {r.status_code}")
+                raise OSMError(f"{url} refused the query (HTTP {r.status_code}). {KEPT}")
         except (requests.RequestException, ValueError) as e:
-            why = f"{type(e).__name__}"
+            why = ("no answer in 120 s" if isinstance(e, requests.Timeout) else
+                   "the connection failed" if isinstance(e, requests.ConnectionError) else "the answer couldn't be read")
         if attempt < attempts - 1:
             s = _wait(retry_after, attempt)
             log(f"      {url}: {why}; waiting {s:.0f} s")
             time.sleep(s)
-    raise OSMError(f"{url} didn't answer: {why}. Try again later, or use --no-osm for elevation only.")
+    raise OSMError(f"{url} didn't answer after {attempts} tries ({why}). Try again later. {KEPT}")

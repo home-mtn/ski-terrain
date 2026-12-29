@@ -91,6 +91,10 @@ def test_openstreetmap_stays_out_of_the_elevation_files_and_is_credited(world, t
         assert all(f in notice for f in files)
     for folder in (bare, tmp_path / "y"):
         assert not any("OpenStreetMap" in f.read_text(encoding="utf-8") for f in folder.iterdir() if f.suffix in (".json", ".txt"))
+    meta = json.loads((bare / "meta.json").read_text(encoding="utf-8"))
+    assert meta["runs"] is None and meta["lifts"] is None  # not looked for, which isn't the same as none
+    with pytest.raises(SystemExit, match="--no-osm"):
+        main(["runs", "bare", "--cache-dir", str(tmp_path)])
     assert load_runs(bare) == [] and load_terrain_arrays(bare)["surface"] is None
 
 
@@ -123,7 +127,7 @@ def test_a_failed_fetch_leaves_the_last_good_one(world, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("box, why", [
     ((42.0, -93.1, 42.1, -93.0), "west south east north"),  # latitude first
-    ((-93.0, 42.0, -93.1, 42.1), "inside out"),
+    ((-93.0, 42.0, -93.1, 42.1), "less than east"),
     ((float("nan"), 42.0, -93.0, 42.1), "four numbers"),
 ])
 def test_a_wrong_box_is_refused(box, why):
@@ -168,6 +172,14 @@ def test_the_command_line_prints_one_json_document(world, tmp_path, capsys):
         assert main([*command, *at]) == 0
         json.loads(capsys.readouterr().out)
     assert (tmp_path / "m.png").stat().st_size > 1000
+
+
+def test_demo_and_elevation_only_areas_can_be_drawn(world, tmp_path):
+    fetch("bare", BOX, tmp_path, res=10, use_osm=False, log=quiet)
+    for name in ("demo", "bare"):
+        out = tmp_path / f"{name}.png"
+        assert main(["map", name, "--cache-dir", str(tmp_path), "--dpi", "40", "--out", str(out)]) == 0
+        assert out.stat().st_size > 0
 
 
 @pytest.mark.parametrize("argv", [

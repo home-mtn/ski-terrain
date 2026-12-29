@@ -27,7 +27,7 @@ def draw(area_dir: Path, out: Path, title: str, dpi: int = 200) -> Path:
     from matplotlib.colors import LightSource, ListedColormap
     from matplotlib.lines import Line2D
 
-    from ski_terrain.data.build import load_lifts, load_meta, load_runs, load_terrain_arrays
+    from ski_terrain.data.build import RUNS_FILE, count, load_lifts, load_meta, load_runs, load_terrain_arrays
     from ski_terrain.data.pistes import resample_polyline
     from ski_terrain.interfaces import SurfaceType
 
@@ -105,7 +105,9 @@ def draw(area_dir: Path, out: Path, title: str, dpi: int = 200) -> Path:
     ax.set_aspect("equal")
     ax.set_xlabel(f"x east (m, local; origin E {t['origin_e']:.0f})")
     ax.set_ylabel(f"y north (m, local; origin N {t['origin_n']:.0f})")
-    ax.set_title(f"{title}: {len(runs)} runs, {len(lifts)} lifts  ({t['crs']}, {dx:g} m grid)", fontsize=8)
+    known = (area_dir / RUNS_FILE).exists()
+    found = f"{count(len(runs), 'run')}, {count(len(lifts), 'lift')}" if known else "without OpenStreetMap"
+    ax.set_title(f"{title}: {found}  ({t['crs']}, {dx:g} m grid)", fontsize=8)
     credit = load_meta(area_dir)["attribution"]
     if credit:  # on the picture itself, so it goes wherever the picture goes
         ax.text(0.005, 0.005, credit, transform=ax.transAxes, fontsize=6, zorder=20,

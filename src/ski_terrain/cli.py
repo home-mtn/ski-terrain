@@ -59,8 +59,9 @@ def cmd_fetch(args) -> int:
     except (RuntimeError, ValueError) as e:
         raise SystemExit(str(e))
     folder = build.area_dir(args.name, args.cache_dir)
+    found = f"{build.count(meta['runs'], 'run')}, {build.count(meta['lifts'], 'lift')}" if args.osm else "without OpenStreetMap"
     return _print(args, {**meta, "folder": str(folder)},
-                  f"{folder}: {meta['z_min']:.0f}-{meta['z_max']:.0f} m, {meta['runs']} runs, {meta['lifts']} lifts\n{meta['attribution']}")
+                  f"{folder}: {meta['z_min']:.0f}-{meta['z_max']:.0f} m, {found}\n{meta['attribution']}")
 
 
 def cmd_info(args) -> int:
@@ -95,11 +96,13 @@ def cmd_info(args) -> int:
 
 
 def cmd_runs(args) -> int:
-    from ski_terrain.data.build import load_lifts, load_meta, load_runs, load_terrain_arrays
+    from ski_terrain.data.build import RUNS_FILE, count, load_lifts, load_meta, load_runs, load_terrain_arrays
     from ski_terrain.data.dem import bilinear_sampler
     from ski_terrain.data.pistes import run_stats
 
     d = _dir(args)
+    if not (d / RUNS_FILE).exists():
+        raise SystemExit(f"{args.name!r} was fetched with --no-osm, so its runs and lifts aren't known. Fetch it again without --no-osm.")
     t = load_terrain_arrays(d)
     elev = bilinear_sampler(t["z"], t["x0"], t["y0"], t["dx"], t["dy"])
     runs, credit = load_runs(d), load_meta(d)["attribution"]
@@ -113,7 +116,7 @@ def cmd_runs(args) -> int:
     lines += [f"{r['name'][:32]:<32} {r['difficulty']:<13} {r['length_m']:9.0f} {r['vertical_m']:7.0f} "
               f"{r['mean_slope_deg']:8.1f} {r['max_slope_deg']:7.1f}" for r in rows]
     hidden = len(runs) - len(rows)
-    lines.append(f"{len(rows)} runs" + (f" ({hidden} without a name: --all shows them)" if hidden else "") + f", {len(lifts)} lifts")
+    lines.append(count(len(rows), "run") + (f" ({hidden} more without a name: add --all)" if hidden else "") + f", {count(len(lifts), 'lift')}")
     return _print(args, {"runs": rows, "lifts": lifts, "attribution": credit}, "\n".join(lines + ([credit] if credit else [])))
 
 
@@ -129,7 +132,7 @@ def cmd_export(args) -> int:
 
     out = args.out or Path("out") / args.name
     doc = export_area(_dir(args), out, args.sigma)
-    return _print(args, {**doc, "folder": str(out)}, f"Wrote {out}/. Keep its NOTICE.txt with it.")
+    return _print(args, {**doc, "folder": str(out)}, f"Wrote {out}/. If you share the files, include NOTICE.txt.")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -139,7 +142,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     def add(name, func, help):
         p = sub.add_parser(name, help=help, description=help)
-        p.add_argument("name", help="what to call the area" if name == "fetch" else "a fetched area, or 'demo' for a made-up one")
+        p.add_argument("name", help="a name for the area. One you've used before is replaced" if name == "fetch" else "a fetched area, or 'demo' for a made-up one")
         p.add_argument("--cache-dir", type=Path, default=None, help="where fetched areas are kept (default: ./cache)")
         p.add_argument("--json", action="store_true", help="print the result as JSON")
         p.set_defaults(func=func)
@@ -147,9 +150,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = add("fetch", cmd_fetch, "Download the elevation, trails, lifts and woods in a bounding box.")
     p.add_argument("--bbox", nargs=4, required=True, metavar=("W", "S", "E", "N"), help="west south east north, in degrees (WGS 84)")
-    p.add_argument("--res", type=float, default=None, help="metres between points (default: 2, or coarser for a big box)")
-    p.add_argument("--no-osm", dest="osm", action="store_false", help="elevation only: nothing from OpenStreetMap, so no ODbL terms")
-    p.add_argument("--dry-run", action="store_true", help="say what would be fetched, and fetch nothing")
+    p.add_argument("--res", type=float, default=None, help="meters between points (default: 2, or coarser for a big box)")
+    p.add_argument("--no-osm", dest="osm", action="store_false", help="elevation only, without runs, lifts and woods from OpenStreetMap")
+    p.add_argument("--dry-run", action="store_true", help="show the size of the grid, and fetch nothing")
     p.add_argument("--refresh", action="store_true", help="download again instead of using earlier downloads")
 
     p = add("info", cmd_info, "Size, elevation, slope and surface of a fetched area.")
