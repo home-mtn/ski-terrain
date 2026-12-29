@@ -66,7 +66,8 @@ def _label_lines(ax, lines: list, avoid: list) -> int:
 def draw(area_dir: Path, out: Path, title: str, dpi: int = 200) -> Path:
     """Render an area to a PNG, with data credits in the corner.
 
-    Longer runs are labeled first, and names that don't fit are left out.
+    Longer runs are labeled first, and names that don't fit are left out. The axes show coordinates in the
+    map projection that `info` prints.
 
     Args:
         area_dir: Folder of the area, such as cache/my-hill.
@@ -85,6 +86,7 @@ def draw(area_dir: Path, out: Path, title: str, dpi: int = 200) -> Path:
     import numpy as np
     from matplotlib.colors import LightSource, ListedColormap
     from matplotlib.lines import Line2D
+    from matplotlib.ticker import MaxNLocator
     from shapely.geometry import LineString
 
     from ski_terrain.data.build import RUNS_FILE, count, load_lifts, load_meta, load_runs, load_terrain_arrays
@@ -146,7 +148,7 @@ def draw(area_dir: Path, out: Path, title: str, dpi: int = 200) -> Path:
 
     j, i = np.unravel_index(np.nanargmax(z), z.shape)
     ax.plot(xs[i], ys[j], "^", color="k", ms=6, zorder=8)
-    summit = ax.text(xs[i], ys[j], f"  summit {np.nanmax(z):.0f} m", fontsize=6, path_effects=halo, zorder=8)
+    summit = ax.text(xs[i], ys[j], f"  Summit {np.nanmax(z):,.0f} m", fontsize=6, path_effects=halo, zorder=8)
 
     handles = [Line2D([], [], label=lab, **line_style(k)) for k, (_, lab) in DIFFICULTY_STYLE.items()
                if any(r.difficulty == k for r in runs)]
@@ -158,10 +160,13 @@ def draw(area_dir: Path, out: Path, title: str, dpi: int = 200) -> Path:
     ax.set_xlim(extent[0], extent[1])
     ax.set_ylim(extent[2], extent[3])
     ax.set_aspect("equal")
-    ax.set_xlabel(f"x east (m, local; origin E {t['origin_e']:.0f})")
-    ax.set_ylabel(f"y north (m, local; origin N {t['origin_n']:.0f})")
+    for axis, name, origin, (low, high) in ((ax.xaxis, "East", t["origin_e"], extent[:2]),
+                                            (ax.yaxis, "North", t["origin_n"], extent[2:])):
+        ticks = [v for v in MaxNLocator(6, steps=[1, 2, 5, 10]).tick_values(origin + low, origin + high) if low <= v - origin <= high]
+        axis.set_ticks([v - origin for v in ticks], [f"{v:,.0f} m" for v in ticks])
+        axis.set_label_text(name)
     found = f": {count(len(runs), 'run')}, {count(len(lifts), 'lift')}" if (area_dir / RUNS_FILE).exists() else ""
-    ax.set_title(f"{title}{found}  ({t['crs']}, {dx:g} m grid)", fontsize=8)
+    ax.set_title(f"{title}{found}", fontsize=10)
     credit = load_meta(area_dir)["attribution"]
     if credit:  # part of the image, so it can't get lost
         ax.text(0.005, 0.005, credit, transform=ax.transAxes, fontsize=6, zorder=20,
