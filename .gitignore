@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Fetched data and what's made from it: OpenStreetMap's is under the ODbL, and never belongs in this repository
+cache/
+out/
