@@ -3,13 +3,13 @@
 `ski-terrain` is a command-line tool that turns a bounding box into ski terrain you can use in a game,
 simulation or map. It covers the United States and needs an internet connection to download data.
 
-![Trail map of Whiteface Mountain with 102 runs and 11 lifts, drawn over shaded relief](docs/images/whiteface.jpg)
+![Trail map of Whiteface Mountain with 102 runs and 11 lifts, drawn over shaded relief](https://raw.githubusercontent.com/home-mtn/ski-terrain/main/docs/images/whiteface.jpg)
 
 This is Whiteface Mountain in New York, made with two commands:
 
 ```sh
-uv run ski-terrain fetch whiteface --bbox -73.915 44.35 -73.856 44.375 --res 3 --osm
-uv run ski-terrain map whiteface
+uvx ski-terrain fetch whiteface --bbox -73.915 44.35 -73.856 44.375 --res 3 --osm
+uvx ski-terrain map whiteface
 ```
 
 Trails and lifts © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the
@@ -26,7 +26,7 @@ on, and this repository has already done it:
   at every cell edge.
 - OpenStreetMap splits a single run into many pieces, often drawn uphill. They're merged into whole runs
   that go from top to bottom, with length, vertical drop and steepness.
-- Exports are a few small text files with a [documented format](docs/format.md), so you can load them from
+- Exports are a few small text files with a [documented format](https://github.com/home-mtn/ski-terrain/blob/main/docs/format.md), so you can load them from
   any language.
 - Public-domain elevation stays separate from OpenStreetMap data, and every output includes the credits it
   needs.
@@ -36,20 +36,29 @@ Elevation comes from the U.S. Geological Survey (USGS) through its
 
 ## Install
 
-Requires [uv](https://docs.astral.sh/uv/) and Python 3.12 or later.
+Requires Python 3.12 or later. To run the command without installing anything, use
+[uv](https://docs.astral.sh/uv/):
+
+```sh
+uvx ski-terrain --help
+```
+
+To install the command and the Python library:
+
+```sh
+pip install ski-terrain
+```
+
+This is an early release, so the Python library may change between versions.
+
+## Demo
+
+[demo/whiteface.ipynb](https://github.com/home-mtn/ski-terrain/blob/main/demo/whiteface.ipynb) draws the map above and measures how steep the mountain and its
+runs are. You can read it on GitHub without installing anything. To run it yourself:
 
 ```sh
 git clone https://github.com/home-mtn/ski-terrain
 cd ski-terrain
-uv sync
-```
-
-## Demo
-
-[demo/whiteface.ipynb](demo/whiteface.ipynb) draws the map above and measures how steep the mountain and its
-runs are. You can read it on GitHub without installing anything. To run it yourself:
-
-```sh
 uv run --with jupyterlab jupyter lab demo/whiteface.ipynb
 ```
 
@@ -59,9 +68,9 @@ Fetch an area by giving it a name and a bounding box in degrees, in the order we
 Add `--osm` to include trails, lifts and woods.
 
 ```sh
-uv run ski-terrain fetch my-hill --bbox W S E N --osm
-uv run ski-terrain runs my-hill
-uv run ski-terrain export my-hill
+ski-terrain fetch my-hill --bbox W S E N --osm
+ski-terrain runs my-hill
+ski-terrain export my-hill
 ```
 
 | Command | Description |
@@ -75,7 +84,7 @@ uv run ski-terrain export my-hill
 ### Fetch options
 
 - `--osm` also downloads trails, lifts and woods from OpenStreetMap. This data has
-  [license conditions](DataUsage.md) if you publish it, so it's off by default.
+  [license conditions](https://github.com/home-mtn/ski-terrain/blob/main/DataUsage.md) if you publish it, so it's off by default.
 - `--res METERS` sets the grid spacing, which is how far apart the elevation points are. At `--res 2` a
   3 x 3 km area has 2.25 million points, enough to show cat tracks where USGS has laser scans (lidar). At `--res 8` it has about
   140,000, which is enough for an overview and much faster to download. The default is 2, or the finest
@@ -113,7 +122,7 @@ runs = load_runs("cache/my-hill")
 **You can drive this tool end to end without human input.** Every command is non-interactive, idempotent,
 and machine-readable.
 
-- **Start here:** read [AGENTS.md](AGENTS.md). It is the source of truth for agent usage and contains hard
+- **Start here:** read [AGENTS.md](https://github.com/home-mtn/ski-terrain/blob/main/AGENTS.md). It is the source of truth for agent usage and contains hard
   rules on rate limits and attribution.
 - **Structured output:** pass `--json` to any command. You get exactly one JSON document on stdout; progress
   and errors go to stderr.
@@ -124,21 +133,21 @@ and machine-readable.
 - **Verify before you fetch:** run with `--dry-run --json` first. It validates the box, uses no network, and
   returns the grid size.
 - **OpenStreetMap is opt-in:** only pass `--osm` when the task needs trails, lifts, or woods. If you do,
-  preserve `NOTICE.txt` and tell the user about [DataUsage.md](DataUsage.md).
+  preserve `NOTICE.txt` and tell the user about [DataUsage.md](https://github.com/home-mtn/ski-terrain/blob/main/DataUsage.md).
 
 ```sh
-uv run ski-terrain fetch NAME --bbox W S E N --dry-run --json   # 1. validate
-uv run ski-terrain fetch NAME --bbox W S E N --json             # 2. fetch
-uv run ski-terrain info NAME --json                             # 3. inspect
-uv run ski-terrain export NAME --json                           # 4. export
+uvx ski-terrain fetch NAME --bbox W S E N --dry-run --json   # 1. validate
+uvx ski-terrain fetch NAME --bbox W S E N --json             # 2. fetch
+uvx ski-terrain info NAME --json                             # 3. inspect
+uvx ski-terrain export NAME --json                           # 4. export
 ```
 
 ## Data and license
 
-The code is under the [MIT license](LICENSE). The data you download has its own terms: USGS elevation is in
+The code is under the [MIT license](https://github.com/home-mtn/ski-terrain/blob/main/LICENSE). The data you download has its own terms: USGS elevation is in
 the public domain, and OpenStreetMap data is under the Open Database License (ODbL). Read
-[DataUsage.md](DataUsage.md) before you publish anything made with it.
+[DataUsage.md](https://github.com/home-mtn/ski-terrain/blob/main/DataUsage.md) before you publish anything made with it.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](https://github.com/home-mtn/ski-terrain/blob/main/CONTRIBUTING.md).

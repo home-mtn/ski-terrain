@@ -4,6 +4,9 @@
 to any command to get one JSON document on stdout. Progress and errors go to stderr, and the exit code is 0
 only on success.
 
+The commands below use `uv run`, which works in a clone of this repository. Anywhere else, use `uvx ski-terrain`
+in place of `uv run ski-terrain`.
+
 ## Getting terrain
 
 1. Work out a box in WGS 84 degrees, in GeoJSON order: **west, south, east, north**. In the United States,
