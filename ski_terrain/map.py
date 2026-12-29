@@ -2,23 +2,71 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 DIFFICULTY_STYLE = {
     # difficulty: (color, label)
-    "novice": ("#2ca02c", "novice"),
-    "easy": ("#2ca02c", "easy (green)"),
-    "intermediate": ("#1f5fd6", "intermediate (blue)"),
-    "advanced": ("#111111", "advanced (black)"),
-    "expert": ("#111111", "expert (double black)"),
-    "freeride": ("#ff8c00", "freeride"),
-    "extreme": ("#d62728", "extreme"),
-    "unknown": ("#888888", "unknown"),
+    "novice": ("#2ca02c", "Novice"),
+    "easy": ("#2ca02c", "Easy"),
+    "intermediate": ("#1f5fd6", "Intermediate"),
+    "advanced": ("#111111", "Advanced"),
+    "expert": ("#111111", "Expert"),
+    "freeride": ("#ff8c00", "Freeride"),
+    "extreme": ("#d62728", "Extreme"),
+    "unknown": ("#888888", "Unknown"),
 }
+
+
+LABEL_POSITIONS = (0.45, 0.35, 0.55, 0.25, 0.65, 0.15, 0.75)  # places to try, as fractions of the line's length
+
+
+def _label_lines(ax, lines: list, avoid: list) -> int:
+    """Write names along their lines, skipping any that would cover another label.
+
+    Args:
+        ax: Axes to draw on. Its limits and aspect have to be final, because labels are measured in pixels.
+        lines: (name, xy, text style) for each line, most important first.
+        avoid: Texts and legends that are already on the map.
+
+    Returns:
+        The number of labels drawn.
+    """
+    from shapely import affinity
+    from shapely.geometry import box
+
+    from ski_terrain.data.trails import resample_polyline
+
+    canvas = ax.figure.canvas
+    canvas.draw()
+    taken = [box(*item.get_window_extent().extents).buffer(4) for item in avoid]
+    drawn = 0
+    for name, xy, style in lines:
+        px, distance = resample_polyline(ax.transData.transform(xy), 2.0)
+        text = ax.text(0, 0, name, ha="center", va="center", rotation_mode="anchor", **style)
+        size = text.get_window_extent()
+        for f in LABEL_POSITIONS if distance[-1] > size.width else ():
+            at = f * distance[-1]
+            (ax0, ay0), mid, (bx0, by0) = (px[abs(distance - d).argmin()]
+                                           for d in (at - size.width / 2, at, at + size.width / 2))
+            angle = (math.degrees(math.atan2(by0 - ay0, bx0 - ax0)) + 90) % 180 - 90  # never upside down
+            shape = affinity.rotate(box(mid[0] - size.width / 2, mid[1] - size.height / 2,
+                                        mid[0] + size.width / 2, mid[1] + size.height / 2), angle)
+            if not any(shape.intersects(other) for other in taken):
+                text.set_position(ax.transData.inverted().transform(mid))
+                text.set_rotation(angle)
+                taken.append(shape)
+                drawn += 1
+                break
+        else:
+            text.remove()
+    return drawn
 
 
 def draw(area_dir: Path, out: Path, title: str, dpi: int = 200) -> Path:
     """Render an area to a PNG, with data credits in the corner.
+
+    Longer runs are labeled first, and names that don't fit are left out.
 
     Args:
         area_dir: Folder of the area, such as cache/my-hill.
@@ -37,9 +85,9 @@ def draw(area_dir: Path, out: Path, title: str, dpi: int = 200) -> Path:
     import numpy as np
     from matplotlib.colors import LightSource, ListedColormap
     from matplotlib.lines import Line2D
+    from shapely.geometry import LineString
 
     from ski_terrain.data.build import RUNS_FILE, count, load_lifts, load_meta, load_runs, load_terrain_arrays
-    from ski_terrain.data.trails import resample_polyline
     from ski_terrain.interfaces import SurfaceType
 
     t = load_terrain_arrays(area_dir)
@@ -57,7 +105,7 @@ def draw(area_dir: Path, out: Path, title: str, dpi: int = 200) -> Path:
 
     w_in = 12.0
     h_in = w_in * (extent[3] - extent[2]) / (extent[1] - extent[0])
-    fig, ax = plt.subplots(figsize=(w_in, max(6.0, h_in)))
+    fig, ax = plt.subplots(figsize=(w_in, max(6.0, h_in)), dpi=dpi)
     ax.imshow(shade, cmap="gray", origin="lower", extent=extent, vmin=0, vmax=1, interpolation="bilinear")
     ax.imshow(zf, cmap="terrain", origin="lower", extent=extent, alpha=0.25, interpolation="bilinear")
     xs = x0 + np.arange(nx) * dx
@@ -81,38 +129,32 @@ def draw(area_dir: Path, out: Path, title: str, dpi: int = 200) -> Path:
     for lf in lifts:
         ax.plot(lf.line[:, 0], lf.line[:, 1], "--", color="#8b0000", lw=1.0, zorder=4)
         ax.plot(lf.line[[0, -1], 0], lf.line[[0, -1], 1], "s", color="#8b0000", ms=2.5, zorder=4)
-        if lf.name:
-            m = lf.line[len(lf.line) // 2]
-            ax.text(m[0], m[1], lf.name, fontsize=4.5, color="#8b0000", style="italic",
-                    path_effects=halo, zorder=6)
 
-    for r in runs:
-        col, _ = DIFFICULTY_STYLE.get(r.difficulty, DIFFICULTY_STYLE["unknown"])
-        xy = r.centerline
-        lw = 1.6 if not r.name.startswith("Unnamed") else 0.8
+    def line_style(difficulty, lw=1.6):
         effects = [pe.Stroke(linewidth=lw + 1.6, foreground="white"), pe.Normal()]
-        if r.difficulty == "expert":
+        if difficulty == "expert":
             effects = [pe.Stroke(linewidth=lw + 2.6, foreground="#111111"),
                        pe.Stroke(linewidth=lw + 1.0, foreground="#ffd400"), pe.Normal()]
-        ax.plot(xy[:, 0], xy[:, 1], color=col, lw=lw, zorder=5, path_effects=effects,
-                solid_capstyle="round")
-        ax.plot(xy[0, 0], xy[0, 1], "o", color=col, ms=2, zorder=5)
-        if not r.name.startswith("Unnamed") and len(xy) > 1:
-            pts, _ = resample_polyline(xy, 5.0)
-            m = pts[int(len(pts) * 0.4)]
-            ax.text(m[0], m[1], r.name, fontsize=4.5, color=col if col != "#111111" else "k",
-                    path_effects=halo, zorder=7, ha="center", va="center")
+        color = DIFFICULTY_STYLE.get(difficulty, DIFFICULTY_STYLE["unknown"])[0]
+        return {"color": color, "lw": lw, "path_effects": effects, "solid_capstyle": "round"}
+
+    for r in runs:
+        xy = r.centerline
+        style = line_style(r.difficulty, 0.8 if r.name.startswith("Unnamed") else 1.6)
+        ax.plot(xy[:, 0], xy[:, 1], zorder=5, **style)
+        ax.plot(xy[0, 0], xy[0, 1], "o", color=style["color"], ms=2, zorder=5)
 
     j, i = np.unravel_index(np.nanargmax(z), z.shape)
     ax.plot(xs[i], ys[j], "^", color="k", ms=6, zorder=8)
-    ax.text(xs[i], ys[j], f"  summit {np.nanmax(z):.0f} m", fontsize=6, path_effects=halo, zorder=8)
+    summit = ax.text(xs[i], ys[j], f"  summit {np.nanmax(z):.0f} m", fontsize=6, path_effects=halo, zorder=8)
 
-    handles = [Line2D([], [], color=c, lw=2, label=lab) for k, (c, lab) in DIFFICULTY_STYLE.items()
+    handles = [Line2D([], [], label=lab, **line_style(k)) for k, (_, lab) in DIFFICULTY_STYLE.items()
                if any(r.difficulty == k for r in runs)]
     if lifts:
-        handles.append(Line2D([], [], color="#8b0000", ls="--", lw=1, label="lift"))
+        handles.append(Line2D([], [], color="#8b0000", ls="--", lw=1, label="Lift"))
+    fixed = [summit]
     if handles:
-        ax.legend(handles=handles, loc="lower right", fontsize=6, framealpha=0.85)
+        fixed.append(ax.legend(handles=handles, loc="best", fontsize=6, framealpha=0.85))
     ax.set_xlim(extent[0], extent[1])
     ax.set_ylim(extent[2], extent[3])
     ax.set_aspect("equal")
@@ -125,6 +167,12 @@ def draw(area_dir: Path, out: Path, title: str, dpi: int = 200) -> Path:
         ax.text(0.005, 0.005, credit, transform=ax.transAxes, fontsize=6, zorder=20,
                 bbox={"facecolor": "white", "alpha": 0.85, "edgecolor": "none", "pad": 2})
     ax.tick_params(labelsize=6)
+
+    label = {"fontsize": 5, "path_effects": halo, "zorder": 7}
+    names = [(lf.name, lf.line, {**label, "color": "#8b0000", "style": "italic"}) for lf in lifts if lf.name]
+    names += [(r.name, r.centerline, {**label, "color": line_style(r.difficulty)["color"]})
+              for r in sorted(runs, key=lambda r: -LineString(r.centerline).length) if not r.name.startswith("Unnamed")]
+    _label_lines(ax, names, avoid=fixed)
 
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)

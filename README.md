@@ -3,15 +3,17 @@
 `ski-terrain` is a command-line tool that turns a bounding box into ski terrain you can use in a game,
 simulation or map. It covers the United States and needs an internet connection to download data.
 
-![Shaded relief map of Whiteface Mountain, with the summit on the left and the river valley on the right](docs/images/whiteface.jpg)
+![Trail map of Whiteface Mountain with 102 runs and 11 lifts, drawn over shaded relief](docs/images/whiteface.jpg)
 
-This is Whiteface Mountain in New York, made with two commands. Add `--osm` to the first one to include its
-trails and lifts.
+This is Whiteface Mountain in New York, made with two commands:
 
 ```sh
-uv run ski-terrain fetch whiteface --bbox -73.925 44.335 -73.845 44.39 --res 4
+uv run ski-terrain fetch whiteface --bbox -73.915 44.35 -73.856 44.375 --res 3 --osm
 uv run ski-terrain map whiteface
 ```
+
+Trails and lifts © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the
+[Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
 
 ## Why not build your own pipeline?
 
@@ -44,8 +46,8 @@ uv sync
 
 ## Demo
 
-[demo/whiteface.ipynb](demo/whiteface.ipynb) maps Whiteface Mountain and follows the slope from the summit to the
-river. You can read it on GitHub without installing anything. To run it yourself:
+[demo/whiteface.ipynb](demo/whiteface.ipynb) draws the map above and measures how steep the mountain and its
+runs are. You can read it on GitHub without installing anything. To run it yourself:
 
 ```sh
 uv run --with jupyterlab jupyter lab demo/whiteface.ipynb
@@ -67,7 +69,7 @@ uv run ski-terrain export my-hill
 | `fetch NAME --bbox W S E N` | Download an area to `cache/NAME/`. Replaces any area with the same name |
 | `info NAME` | Show the size, elevation range, slope and surface |
 | `runs NAME` | List runs with their length, vertical drop and steepness, and count the lifts. Requires `--osm` data |
-| `map NAME` | Draw a shaded relief map to `out/NAME.png` |
+| `map NAME` | Draw a trail map to `out/NAME.png`. Without `--osm` data it only shows the terrain |
 | `export NAME` | Write text files for use in other programs to `out/NAME/` |
 
 ### Fetch options
@@ -137,10 +139,6 @@ The code is under the [MIT license](LICENSE). The data you download has its own 
 the public domain, and OpenStreetMap data is under the Open Database License (ODbL). Read
 [DataUsage.md](DataUsage.md) before you publish anything made with it.
 
-## Development
+## Contributing
 
-```sh
-uv run pytest
-```
-
-The tests don't use the network.
+See [CONTRIBUTING.md](CONTRIBUTING.md).

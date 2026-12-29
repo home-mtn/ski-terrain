@@ -37,26 +37,14 @@ To try the commands offline, run `uv run tests/synthetic_hill.py`. It creates a 
 
 ## Working on the code
 
-Run the tests with `uv run pytest`. They don't use the network, and new tests shouldn't either. Use made-up
-places in tests. Units are meters, x is east, y is north, and row 0 of every grid is the southernmost. Keep
-OpenStreetMap data and elevation in separate files. Use American spelling, and say "trail" instead of
-"piste" except in OpenStreetMap tags.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first. It covers the tests, conventions, data rules and how to update
+the notebook. For agents, there's also this:
 
-After changing `demo/whiteface.ipynb`, run it again so the saved output matches. It downloads elevation for
-Whiteface Mountain:
-`uv run --with nbconvert --with ipykernel jupyter nbconvert --to notebook --execute --inplace demo/whiteface.ipynb`
-
-Three skills in [.claude/skills](.claude/skills/README.md) cover the writing: `humanizer` for documents and
-docstrings, `better-microcopy` for command output, and `python-docstrings` for docstring structure. Two
-exceptions to `python-docstrings`:
-
-- Leave types out of `Args` and `Returns`, because the signature has them. Give units, array shapes and the
-  meaning of None.
+- Three skills in [.claude/skills](.claude/skills/README.md) cover the writing: `humanizer` for documents and
+  docstrings, `better-microcopy` for command output, and `python-docstrings` for docstring structure.
+- Where `python-docstrings` asks for types in `Args` and `Returns`, leave them out, because the signature has
+  them. Give units, array shapes and the meaning of None.
 - One line is enough for `cmd_` functions and for methods that `TerrainSurface` already describes.
-
-Don't run `humanizer` on the "For AI agents" section of the README. Its style is deliberate.
-
-If a module uses acronyms or jargon, define them in a `Definitions:` block at the end of its docstring: one
-plain dictionary definition each, only for terms that file uses. Skip common programming terms.
-
-Examples in docstrings run as tests.
+- Keep `Definitions:` blocks short: one plain dictionary definition each, only for terms that file uses. Skip
+  common programming terms.
+- Don't run `humanizer` on the "For AI agents" section of the README. Its style is deliberate.
