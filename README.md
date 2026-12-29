@@ -3,13 +3,14 @@
 `ski-terrain` is a command-line tool that turns a bounding box into ski terrain you can use in a game,
 simulation or map. It covers the United States and needs an internet connection to download data.
 
-![Shaded relief map of Mount St. Helens, with the crater and lava dome in the middle](docs/images/mount-st-helens.jpg)
+![Shaded relief map of Whiteface Mountain, with the summit on the left and the river valley on the right](docs/images/whiteface.jpg)
 
-This is Mount St. Helens, made with two commands:
+This is Whiteface Mountain in New York, made with two commands. Add `--osm` to the first one to include its
+trails and lifts.
 
 ```sh
-uv run ski-terrain fetch st-helens --bbox -122.24 46.16 -122.14 46.24 --res 8
-uv run ski-terrain map st-helens
+uv run ski-terrain fetch whiteface --bbox -73.925 44.335 -73.845 44.39 --res 4
+uv run ski-terrain map whiteface
 ```
 
 ## Why not build your own pipeline?
@@ -43,8 +44,8 @@ uv sync
 
 ## Demo
 
-[demo/demo.ipynb](demo/demo.ipynb) walks through the whole tool on a synthetic hill. You can read it on
-GitHub without installing anything. To run it yourself:
+[demo/demo.ipynb](demo/demo.ipynb) maps Whiteface Mountain and follows the slope from the summit to the
+river. You can read it on GitHub without installing anything. To run it yourself:
 
 ```sh
 uv run --with jupyterlab jupyter lab demo/demo.ipynb

@@ -27,12 +27,15 @@ ski-terrain = "ski_terrain.cli:main"
 requires = ["uv_build>=0.13.0,<0.14.0"]
 build-backend = "uv_build"
 
+[tool.uv.build-backend]
+module-root = ""
+
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "src"]
-pythonpath = ["demo"]
+testpaths = ["tests", "ski_terrain"]
+pythonpath = ["tests"]
 addopts = "--import-mode=importlib --doctest-modules"  # runs the examples in the docstrings

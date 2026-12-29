@@ -98,5 +98,5 @@ columns on every side. Height, slope and curvature are continuous, and evaluatin
 16 coefficients around it. The terrain was smoothed with a Gaussian of `snow_sigma_m` before fitting, to
 imitate snow cover.
 
-For working code, see `load_export` in `src/ski_terrain/export.py` and `Heightfield.sample` in
-`src/ski_terrain/terrain.py`.
+For working code, see `load_export` in `ski_terrain/export.py` and `Heightfield.sample` in
+`ski_terrain/terrain.py`.

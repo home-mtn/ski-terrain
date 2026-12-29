@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 import rasterio
 from affine import Affine
-from demo_hill import make_demo
 from pyproj import Transformer
+from synthetic_hill import make_demo
 
 from ski_terrain.cli import main
 from ski_terrain.data import BBox, build, fetch, load_lifts, load_runs, load_terrain_arrays, osm

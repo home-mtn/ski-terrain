@@ -1,10 +1,10 @@
-"""Generate a synthetic ski hill, for the notebook and the tests.
+"""Generate a synthetic ski hill for the tests.
 
 It has one lift and a 1.6 km trail with a gentle start, a steep 22-degree pitch, a 15-degree section
 with rollers, two doglegs and a long runout. The files match what `ski-terrain fetch` writes, so every
 command works on them.
 
-Run `uv run demo/demo_hill.py` to write it to cache/demo/.
+Run `uv run tests/synthetic_hill.py` to write it to cache/demo/.
 """
 
 from __future__ import annotations
@@ -26,12 +26,13 @@ CENTERLINE = ((300, 1590), (300, 1400), (360, 1250), (360, 1100), (250, 950), (2
 TRAIL_HALF_WIDTH = 15.0
 
 
-def make_demo(cache_root: str | Path = "cache", res: float = 2.0) -> Path:
+def make_demo(cache_root: str | Path = "cache", res: float = 2.0, name: str = AREA) -> Path:
     """Write the demo area in the same format as a fetched one.
 
     Args:
         cache_root: Folder that holds the areas.
         res: Grid spacing in meters.
+        name: Name of the area.
 
     Returns:
         Folder of the demo area.
@@ -42,7 +43,7 @@ def make_demo(cache_root: str | Path = "cache", res: float = 2.0) -> Path:
     from ski_terrain.data.build import NOTICE_FILE, write_runs, write_surface, write_terrain
     from ski_terrain.data.dem import Grid
 
-    out = Path(cache_root) / AREA
+    out = Path(cache_root) / name
     out.mkdir(parents=True, exist_ok=True)
     nx, ny = int(600 / res), int(1600 / res)
     g = Grid("EPSG:32615", 500000.0, 4600000.0, res / 2, res / 2, res, res, nx, ny)  # nowhere in particular
@@ -75,7 +76,7 @@ def make_demo(cache_root: str | Path = "cache", res: float = 2.0) -> Path:
     lift = Lift(id="demo:lift", name="Demo Chair", type="chair_lift", line=np.array([(390.0, 60.0), (390.0, 1575.0)]))
     write_runs(out / "runs.json", [run], [lift], SYNTHETIC)
     used = [{**SYNTHETIC, "files": ["terrain.npz", "surface.npz", "runs.json"]}]
-    (out / "meta.json").write_text(json.dumps({"name": AREA, "attribution": "", "sources": used}) + "\n", encoding="utf-8")
+    (out / "meta.json").write_text(json.dumps({"name": name, "attribution": "", "sources": used}) + "\n", encoding="utf-8")
     (out / NOTICE_FILE).write_text(notice(used), encoding="utf-8")
     return out
 
