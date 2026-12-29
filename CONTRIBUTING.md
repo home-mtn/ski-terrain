@@ -56,6 +56,18 @@ downloads Whiteface Mountain the first time.
 uv run --with nbconvert --with ipykernel jupyter nbconvert --to notebook --execute --inplace demo/whiteface.ipynb
 ```
 
+## Publish a release
+
+This is for maintainers.
+
+1. Run `uv version --bump patch`, or `minor` for new features, and merge the change to `main`.
+2. Create a [GitHub release](https://github.com/home-mtn/ski-terrain/releases/new) with a new tag that matches
+   the version, such as `v0.1.1`.
+3. Publish it. The [release workflow](.github/workflows/release.yml) runs the tests, builds the package and
+   uploads it to PyPI.
+
+PyPI never lets you replace a version, so if something is wrong, fix it and release the next one.
+
 ## AI agents
 
 You can use AI tools, but you're responsible for what you submit. Agents should follow

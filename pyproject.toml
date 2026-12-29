@@ -1,24 +1,42 @@
 [project]
 name = "ski-terrain"
 version = "0.1.0"
-description = "Real ski terrain from open data: USGS elevation and OpenStreetMap trails, for any bounding box in the US."
+description = "Turn a bounding box in the United States into ski terrain, with trails and lifts from OpenStreetMap."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
+keywords = ["dem", "elevation", "gis", "openstreetmap", "ski", "terrain", "trail-map", "usgs"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: GIS",
+    "Typing :: Typed",
+]
 dependencies = [
-    "matplotlib>=3.11.2",
-    "numpy>=2.5.5",
-    "py3dep>=0.19.0",
-    "pyproj>=3.8.0",
-    "rasterio>=1.5.2",
-    "requests>=2.34.2",
-    "scipy>=1.18.1",
-    "shapely>=2.2.0",
+    "matplotlib>=3.8",
+    "numpy>=1.26",
+    "py3dep>=0.17",
+    "pyproj>=3.6.1",
+    "rasterio>=1.4.3",
+    "requests>=2.31",
+    "scipy>=1.11.3",
+    "shapely>=2.0.2",
 ]
 
 [project.urls]
 Repository = "https://github.com/home-mtn/ski-terrain"
+Demo = "https://github.com/home-mtn/ski-terrain/blob/main/demo/whiteface.ipynb"
+Issues = "https://github.com/home-mtn/ski-terrain/issues"
+"Release notes" = "https://github.com/home-mtn/ski-terrain/releases"
+"Data usage" = "https://github.com/home-mtn/ski-terrain/blob/main/DataUsage.md"
 
 [project.scripts]
 ski-terrain = "ski_terrain.cli:main"

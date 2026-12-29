@@ -1,0 +1,55 @@
+# Publishes to PyPI when a GitHub release is published. The tag has to match the version in pyproject.toml.
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Check that the tag matches the version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="v$(uv version --short)"
+          if [ "$TAG" != "$version" ]; then
+            echo "::error::The release tag is $TAG, but pyproject.toml has $version."
+            exit 1
+          fi
+      - run: uv build
+      - run: uvx twine check --strict dist/*
+      - name: Install the package and run it
+        run: |
+          uv run --isolated --no-project --with dist/*.whl ski-terrain --version
+          uv run --isolated --no-project --with dist/*.tar.gz ski-terrain --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/ski-terrain/
+    permissions:
+      id-token: write  # lets PyPI verify this workflow, so no API token is stored
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: astral-sh/setup-uv@v6
+      - run: uv publish --trusted-publishing always
