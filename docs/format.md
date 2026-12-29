@@ -1,64 +1,91 @@
-# The files
+# File formats
 
-x is east, y is north and z is up, in meters. Positions are local: subtract `origin_e` and
-`origin_n` from the UTM coordinates. **Row 0 of every grid is the southernmost.** Pictures and
-most map files start with the northernmost.
+Coordinates are in meters: x is east, y is north and z is up. They're local, meaning the UTM
+coordinates minus `origin_e` and `origin_n`.
 
-## What `fetch` writes, in `cache/<name>/`
+**Row 0 of every grid is the southernmost row.** Most images and GeoTIFFs start with the northernmost, so
+flip them before comparing.
 
-**`terrain.npz`**: the elevation. Public domain.
+For the license of each file, see [DataUsage.md](../DataUsage.md).
 
-| Key | Type | What it is |
+## Fetched areas: `cache/<name>/`
+
+### `terrain.npz`
+
+Bare-earth elevation from USGS.
+
+| Key | Type | Description |
 |---|---|---|
-| `z` | float32, `(ny, nx)` | Height of the bare ground. NaN where there's no data |
-| `x0`, `y0` | float64 | Where the center of cell `[0, 0]` is |
-| `dx`, `dy` | float64 | Cell size |
-| `crs` | text | The map projection, such as `EPSG:32615` |
-| `origin_e`, `origin_n` | float64 | Where local `(0, 0)` is in that projection |
+| `z` | float32, `(ny, nx)` | Elevation. NaN marks missing data |
+| `x0`, `y0` | float64 | Center of cell `[0, 0]` |
+| `dx`, `dy` | float64 | Grid spacing |
+| `crs` | string | Projected CRS, such as `EPSG:32615` |
+| `origin_e`, `origin_n` | float64 | Local origin, in `crs` |
 
-`z[j, i]` is the height at `x = x0 + i*dx`, `y = y0 + j*dy`.
+`z[j, i]` is the elevation at `x = x0 + i*dx`, `y = y0 + j*dy`.
 
-**`surface.npz`**: what OpenStreetMap has on the ground. ODbL. Not there with `--no-osm`.
-`surface` is uint8, `(ny, nx)`, on the same grid: 0 open, 1 groomed run, 2 ungroomed run, 3
-trees. The file has its `attribution` and `license` in it too. A run mapped as a line gets its
-width from OpenStreetMap, or a typical one for its difficulty.
+### `surface.npz` (with `--osm`)
 
-**`runs.json`**: the runs and lifts. ODbL. Not there with `--no-osm`. A run has an id, a name,
-a difficulty, how it's groomed, a center line from top to bottom, an outline if it was mapped
-as an area, and the OpenStreetMap elements it came from. Pieces with the same name that share
-an end are joined. Runs are cut at the edge of the grid, and lifts aren't.
+Snow surface from OpenStreetMap, on the same grid.
 
-**`meta.json`**: the box, the grid, when it was fetched, how old OpenStreetMap's data was, and
-in `sources`, which files are whose. `runs` and `lifts` are how many there are, or null with
-`--no-osm`. **`NOTICE.txt`** says the last part for people.
-**`raw/`** keeps the downloads, so a second run doesn't fetch them again.
-
-## What `export` writes, in `out/<name>/`
-
-These have local coordinates only: nothing in them says where the place is.
-
-| File | What's in it | Terms |
+| Key | Type | Description |
 |---|---|---|
-| `terrain.json` | The grid, how to read the other two, and the credits | |
-| `coef.b64.txt` | The ground, as the coefficients of a smooth surface | Public domain |
-| `surface.b64.txt` | The surface codes above, and 255 where there's no elevation | ODbL, unless fetched with `--no-osm` |
-| `NOTICE.txt` | Whose data it is. Keep it with the others | |
+| `surface` | uint8, `(ny, nx)` | 0 off trail, 1 groomed trail, 2 ungroomed trail, 3 trees |
+| `attribution`, `license`, `license_url` | string | Terms for this file |
 
-**The surface codes** are uint8, `(ny, nx)`, row by row, compressed with gzip and written as
-base64.
+Trails mapped as a line are drawn at their tagged width, or at a typical width for their difficulty.
 
-**The ground** is an interpolating uniform cubic B-spline. It passes through every point of
-the grid, which has been smoothed a little (`snow_sigma_m`) the way snow would. Its slope and
-curvature have no jumps, and any point needs only the 16 coefficients around it. There are
-`pad` extra rows and columns of coefficients on each side of the grid.
+### `runs.json` (with `--osm`)
 
-To read `coef.b64.txt`, with `coef` from `terrain.json`:
+Ski runs and lifts from OpenStreetMap. Each run has:
 
-1. Decode the base64 and then the gzip. You have `rows` x `cols` little-endian int16 numbers.
-2. Replace the first one with `r00`.
-3. Add them up along each row, and then along each column: `q[j, i]` is the sum of all the
-   numbers at or before row `j` and column `i`. Use 32-bit integers or bigger.
-4. The coefficient is `q * scale + z0`.
+| Key | Description |
+|---|---|
+| `id`, `name` | Stable id, and the name of the run |
+| `difficulty`, `grooming` | Values of the `piste:difficulty` and `piste:grooming` tags |
+| `centerline` | `[x, y]` points from top to bottom |
+| `polygon` | Outline, or null if the run isn't mapped as an area |
+| `osm_ids` | OpenStreetMap elements that make up the run |
 
-`load_export` in `src/ski_terrain/export.py` does this, and `Heightfield.sample` in
-`src/ski_terrain/terrain.py` shows how to get the height, slope and curvature from them.
+Connected pieces with the same name are merged into one run. Runs are clipped to the grid. Lifts that
+reach into the grid are kept whole.
+
+### Other files
+
+- `meta.json` has the bounding box, grid, download date, age of the OpenStreetMap data, and `sources`,
+  which lists the files and license for each data source. `runs` and `lifts` are counts, or null without
+  `--osm`.
+- `NOTICE.txt` has the license terms.
+- `raw/` has the original downloads, so fetching the same area again doesn't download anything.
+
+## Exported areas: `out/<name>/`
+
+Exports leave out the area's name and location.
+
+| File | Description |
+|---|---|
+| `terrain.json` | Grid, decoding parameters and credits |
+| `coef.b64.txt` | Spline coefficients of the ground |
+| `surface.b64.txt` | Surface codes from `surface.npz`, plus 255 for cells with no elevation |
+| `NOTICE.txt` | License terms. Include it when you share the other files |
+
+### Decoding `surface.b64.txt`
+
+Decode the base64, then gunzip it. The result is uint8, `(ny, nx)`, in row-major order.
+
+### Decoding `coef.b64.txt`
+
+You need the `coef` object from `terrain.json`.
+
+1. Decode the base64, then gunzip it. The result is `rows` x `cols` little-endian int16 values.
+2. Replace the first value with `r00`.
+3. Take the cumulative sum along each row, then along each column. Use at least 32-bit integers.
+4. Multiply by `scale` and add `z0`.
+
+The result is the coefficients of an interpolating uniform cubic B-spline, with `pad` extra rows and
+columns on every side. Height, slope and curvature are continuous, and evaluating a point only takes the
+16 coefficients around it. The terrain was smoothed with a Gaussian of `snow_sigma_m` before fitting, to
+imitate snow cover.
+
+For working code, see `load_export` in `src/ski_terrain/export.py` and `Heightfield.sample` in
+`src/ski_terrain/terrain.py`.

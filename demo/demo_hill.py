@@ -1,9 +1,10 @@
-"""A synthetic ski area, for trying things out and for tests: no network needed.
+"""Generate a synthetic ski hill, for the notebook and the tests.
 
-"Demo Mountain": a 1.6 km tree-lined trail with a gentle summit traverse, a
-steep 22-degree pitch, a 15-degree section with rollers, two doglegs and a
-long runout. Written like a fetched area (docs/format.md), so
-everything that reads one works on it.
+It has one lift and a 1.6 km trail with a gentle start, a steep 22-degree pitch, a 15-degree section
+with rollers, two doglegs and a long runout. The files match what `ski-terrain fetch` writes, so every
+command works on them.
+
+Run `uv run demo/demo_hill.py` to write it to cache/demo/.
 """
 
 from __future__ import annotations
@@ -25,31 +26,15 @@ CENTERLINE = ((300, 1590), (300, 1400), (360, 1250), (360, 1100), (250, 950), (2
 TRAIL_HALF_WIDTH = 15.0
 
 
-def cached(area: str, cache_root: str | Path = "cache") -> Path | None:
-    """Find an area in the cache. The demo is made if it isn't there yet.
-
-    Args:
-        area: Name of the area.
-        cache_root: Folder that holds the areas.
-
-    Returns:
-        The area's folder, or None if it hasn't been fetched.
-    """
-    d = Path(cache_root) / area
-    if area == AREA and not (d / "terrain.npz").exists():
-        build_demo_cache(cache_root)
-    return d if (d / "terrain.npz").exists() else None
-
-
-def build_demo_cache(cache_root: str | Path, res: float = 2.0) -> Path:
-    """Make the demo area, in the same files as a fetched one.
+def make_demo(cache_root: str | Path = "cache", res: float = 2.0) -> Path:
+    """Write the demo area in the same format as a fetched one.
 
     Args:
         cache_root: Folder that holds the areas.
-        res: Meters between points.
+        res: Grid spacing in meters.
 
     Returns:
-        The demo's folder.
+        Folder of the demo area.
     """
     from rasterio import features
     from shapely.geometry import LineString
@@ -79,13 +64,13 @@ def build_demo_cache(cache_root: str | Path, res: float = 2.0) -> Path:
     line = LineString(CENTERLINE)
     north_up = features.rasterize(
         [(line.buffer(TRAIL_HALF_WIDTH), int(SurfaceType.GROOMED))], out_shape=(ny, nx),
-        transform=g.northup_transform(local=True), fill=int(SurfaceType.OFF_PISTE),
+        transform=g.northup_transform(local=True), fill=int(SurfaceType.OFF_TRAIL),
     ).astype(np.uint8)
     write_terrain(out / "terrain.npz", Z.astype(np.float32), g)
     write_surface(out / "surface.npz", np.flipud(north_up).copy(), SYNTHETIC)
     run = Run(id="demo:1", name="Demo Trail", difficulty="advanced", grooming="classic",
               centerline=np.array(CENTERLINE, float), osm_ids=[])
-    from ski_terrain.data.pistes import Lift
+    from ski_terrain.data.trails import Lift
 
     lift = Lift(id="demo:lift", name="Demo Chair", type="chair_lift", line=np.array([(390.0, 60.0), (390.0, 1575.0)]))
     write_runs(out / "runs.json", [run], [lift], SYNTHETIC)
@@ -93,3 +78,7 @@ def build_demo_cache(cache_root: str | Path, res: float = 2.0) -> Path:
     (out / "meta.json").write_text(json.dumps({"name": AREA, "attribution": "", "sources": used}) + "\n", encoding="utf-8")
     (out / NOTICE_FILE).write_text(notice(used), encoding="utf-8")
     return out
+
+
+if __name__ == "__main__":
+    print(f"Wrote {make_demo()}/")

@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from data_fixtures import elev, to_xy
 
-from ski_terrain.data.pistes import build_runs, parse_osm, run_stats, surface_for
+from ski_terrain.data.trails import build_runs, parse_osm, run_stats, surface_for
 from ski_terrain.interfaces import SurfaceType
 
 

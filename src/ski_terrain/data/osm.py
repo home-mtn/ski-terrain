@@ -1,12 +1,11 @@
-"""OpenStreetMap: the pistes, lifts and woods in a box, through the Overpass API.
+"""Download trails, lifts and woods from OpenStreetMap through the Overpass API.
 
-The Overpass servers are run by volunteers and shared by everyone, so this asks for as
-little as it can: one query per box, answered from the cache after that; one server and one
-request at a time; a User-Agent that says who's asking; and when the server says to wait,
-it waits. It doesn't hop to another server to get round a limit.
-Policy: https://dev.overpass-api.de/overpass-doc/en/preface/commons.html
+The public Overpass servers are run by volunteers, so this module goes easy on them. It sends one query
+per bounding box, saves the response, identifies itself in the User-Agent, and waits as long as the
+server asks. It never switches to another server to get around a rate limit.
+Usage policy: https://dev.overpass-api.de/overpass-doc/en/preface/commons.html
 
-What comes back is under the ODbL: see sources.py and the README.
+The data is under the ODbL. See DataUsage.md.
 """
 
 from __future__ import annotations
@@ -24,30 +23,30 @@ OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 HOME = "https://github.com/home-mtn/ski-terrain"
 BUSY = {429, 502, 503, 504}
 MAX_WAIT_S = 120.0
-KEPT = "The elevation is downloaded and will be used again. To go on without OpenStreetMap, add --no-osm."
+KEPT = "The elevation is already downloaded. To finish without OpenStreetMap, run the command again without --osm."
 
 
 class OSMError(RuntimeError):
-    """OpenStreetMap data couldn't be fetched."""
+    """Raised when OpenStreetMap data can't be downloaded."""
 
 
 def user_agent() -> str:
-    """The User-Agent sent to Overpass, which says which program is asking.
+    """Return the User-Agent for Overpass requests.
 
-    If SKI_TERRAIN_CONTACT is set, it's added, so the server's operators can reach whoever runs this.
+    Includes SKI_TERRAIN_CONTACT if it's set, so server operators can contact you.
     """
     contact = os.environ.get("SKI_TERRAIN_CONTACT", "").strip()
     return f"ski-terrain/{__version__} (+{HOME}{'; ' + contact if contact else ''})"
 
 
 def features_query(bbox_wsen: tuple[float, float, float, float]) -> str:
-    """Write the Overpass query for everything this package uses in a box.
+    """Build the Overpass QL query for all trails, lifts and woods in a box.
 
     Args:
         bbox_wsen: (west, south, east, north) in degrees.
 
     Returns:
-        One query, in Overpass QL.
+        The query text.
     """
     w, s, e, n = bbox_wsen
     return f"""[out:json][timeout:90][bbox:{s:.6f},{w:.6f},{n:.6f},{e:.6f}];
@@ -64,7 +63,7 @@ out tags geom;"""
 
 
 def _wait(retry_after: str | None, attempt: int) -> float:
-    """Seconds to wait before asking again: what the server says, or 15, 30, 60..."""
+    """Return how many seconds to wait: the Retry-After value, or 15, 30, 60 and so on."""
     try:
         s = float(retry_after or "")
     except ValueError:
@@ -73,23 +72,23 @@ def _wait(retry_after: str | None, attempt: int) -> float:
 
 
 def run_query(query: str, cache_file: Path, refresh: bool = False, attempts: int = 4, log=print) -> dict:
-    """Get the answer to an Overpass query, from the cache if it's there.
+    """Run an Overpass query, or return the saved response.
 
-    If the server is busy or can't be reached, this waits and asks again. SKI_TERRAIN_OVERPASS_URL
-    sets another server.
+    Waits and retries if the server is busy or unreachable. Set SKI_TERRAIN_OVERPASS_URL to use a
+    different server.
 
     Args:
-        query: The query, in Overpass QL.
-        cache_file: Where the answer is kept.
-        refresh: Ask the server even if `cache_file` is there.
-        attempts: How many times to ask before giving up.
-        log: Called with a message before each wait.
+        query: Overpass QL query.
+        cache_file: Where to save the response.
+        refresh: Query the server even if `cache_file` exists.
+        attempts: Maximum number of requests.
+        log: Function that receives a message before each wait.
 
     Returns:
-        Overpass's JSON.
+        The parsed JSON response.
 
     Raises:
-        OSMError: If the server refuses the query, or hasn't answered after `attempts` tries.
+        OSMError: If the server rejects the query, or every attempt fails.
     """
     if cache_file.exists() and not refresh:
         return json.loads(cache_file.read_text(encoding="utf-8"))

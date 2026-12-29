@@ -17,7 +17,7 @@ def test_make_grid_origin_math():
     xmin, ymin, xmax, ymax = g.projected_bounds()
     assert xmin == 532_100.0 and ymin == 4_585_000.0
     assert xmax >= 533_000.0 and ymax >= 4_586_001.0
-    # cell [0,0] centre in local coords
+    # cell [0,0] center in local coords
     assert g.xs()[0] == 1.0 and g.ys()[0] == 1.0
 
 

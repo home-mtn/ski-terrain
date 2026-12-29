@@ -1,11 +1,11 @@
-"""Draw a fetched area: shaded relief, contours, woods, runs and lifts, with the credits on it."""
+"""Render an area as a shaded relief map with contours, woods, runs and lifts."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 DIFFICULTY_STYLE = {
-    # difficulty: (colour, label)
+    # difficulty: (color, label)
     "novice": ("#2ca02c", "novice"),
     "easy": ("#2ca02c", "easy (green)"),
     "intermediate": ("#1f5fd6", "intermediate (blue)"),
@@ -18,16 +18,16 @@ DIFFICULTY_STYLE = {
 
 
 def draw(area_dir: Path, out: Path, title: str, dpi: int = 200) -> Path:
-    """Draw a fetched area as a PNG, with the credits on the picture.
+    """Render an area to a PNG, with data credits in the corner.
 
     Args:
-        area_dir: The area's folder, such as cache/my-hill.
-        out: File to write. Its folder is made if it isn't there.
-        title: What to call the area in the title.
-        dpi: Dots per inch. The map is 12 inches wide.
+        area_dir: Folder of the area, such as cache/my-hill.
+        out: Output file. Its folder is created if it doesn't exist.
+        title: Area name to show above the map.
+        dpi: Resolution of the image. The map is 12 inches wide.
 
     Returns:
-        `out`.
+        The path of the image.
     """
     import matplotlib
 
@@ -39,7 +39,7 @@ def draw(area_dir: Path, out: Path, title: str, dpi: int = 200) -> Path:
     from matplotlib.lines import Line2D
 
     from ski_terrain.data.build import RUNS_FILE, count, load_lifts, load_meta, load_runs, load_terrain_arrays
-    from ski_terrain.data.pistes import resample_polyline
+    from ski_terrain.data.trails import resample_polyline
     from ski_terrain.interfaces import SurfaceType
 
     t = load_terrain_arrays(area_dir)
@@ -109,18 +109,19 @@ def draw(area_dir: Path, out: Path, title: str, dpi: int = 200) -> Path:
 
     handles = [Line2D([], [], color=c, lw=2, label=lab) for k, (c, lab) in DIFFICULTY_STYLE.items()
                if any(r.difficulty == k for r in runs)]
-    handles.append(Line2D([], [], color="#8b0000", ls="--", lw=1, label="lift"))
-    ax.legend(handles=handles, loc="lower right", fontsize=6, framealpha=0.85)
+    if lifts:
+        handles.append(Line2D([], [], color="#8b0000", ls="--", lw=1, label="lift"))
+    if handles:
+        ax.legend(handles=handles, loc="lower right", fontsize=6, framealpha=0.85)
     ax.set_xlim(extent[0], extent[1])
     ax.set_ylim(extent[2], extent[3])
     ax.set_aspect("equal")
     ax.set_xlabel(f"x east (m, local; origin E {t['origin_e']:.0f})")
     ax.set_ylabel(f"y north (m, local; origin N {t['origin_n']:.0f})")
-    known = (area_dir / RUNS_FILE).exists()
-    found = f"{count(len(runs), 'run')}, {count(len(lifts), 'lift')}" if known else "without OpenStreetMap"
-    ax.set_title(f"{title}: {found}  ({t['crs']}, {dx:g} m grid)", fontsize=8)
+    found = f": {count(len(runs), 'run')}, {count(len(lifts), 'lift')}" if (area_dir / RUNS_FILE).exists() else ""
+    ax.set_title(f"{title}{found}  ({t['crs']}, {dx:g} m grid)", fontsize=8)
     credit = load_meta(area_dir)["attribution"]
-    if credit:  # on the picture itself, so it goes wherever the picture goes
+    if credit:  # part of the image, so it can't get lost
         ax.text(0.005, 0.005, credit, transform=ax.transAxes, fontsize=6, zorder=20,
                 bbox={"facecolor": "white", "alpha": 0.85, "edgecolor": "none", "pad": 2})
     ax.tick_params(labelsize=6)

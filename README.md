@@ -1,18 +1,39 @@
 # ski-terrain
 
-Real ski terrain from open data. Give it a bounding box in the United States and you get
-the ground, trails, lifts and woods.
+`ski-terrain` is a command-line tool that turns a bounding box into ski terrain you can use in a game,
+simulation or map. It covers the United States and needs an internet connection to download data.
 
-- Elevation from the U.S. Geological Survey's 3D Elevation Program (3DEP): bare earth,
-  laser-scanned at 1 m in much of the country.
-- Trails, lifts and woods from [OpenStreetMap](https://www.openstreetmap.org/copyright),
-  if you want them.
-- A smooth surface you can ask for height, slope and curvature at any point.
-- An export in a few small text files that any language can read.
+![Shaded relief map of Mount St. Helens, with the crater and lava dome in the middle](docs/images/mount-st-helens.jpg)
+
+This is Mount St. Helens, made with two commands:
+
+```sh
+uv run ski-terrain fetch st-helens --bbox -122.24 46.16 -122.14 46.24 --res 8
+uv run ski-terrain map st-helens
+```
+
+## Why not build your own pipeline?
+
+You could, since the data is free. The work is in everything between the download and terrain you can ski
+on, and this repository has already done it:
+
+- Elevation tiles are downloaded, reprojected and resampled onto one grid in meters. If USGS can't serve
+  one resolution, the tool tries others.
+- The surface is a spline, so slope and curvature are continuous. Physics on a raw elevation grid jitters
+  at every cell edge.
+- OpenStreetMap splits a single run into many pieces, often drawn uphill. They're merged into whole runs
+  that go from top to bottom, with length, vertical drop and steepness.
+- Exports are a few small text files with a [documented format](docs/format.md), so you can load them from
+  any language.
+- Public-domain elevation stays separate from OpenStreetMap data, and every output includes the credits it
+  needs.
+
+Elevation comes from the [USGS 3D Elevation Program](https://www.usgs.gov/3d-elevation-program). Additional
+layers are provided by [OpenStreetMap](https://www.openstreetmap.org/copyright).
 
 ## Install
 
-You need [uv](https://docs.astral.sh/uv/), which gets the right Python by itself.
+Requires [uv](https://docs.astral.sh/uv/) and Python 3.12 or later.
 
 ```sh
 git clone https://github.com/home-mtn/ski-terrain
@@ -20,99 +41,105 @@ cd ski-terrain
 uv sync
 ```
 
-## Use
+## Demo
 
-To try it without a network, use the made-up hill called `demo`:
+[demo/demo.ipynb](demo/demo.ipynb) walks through the whole tool on a synthetic hill. You can read it on
+GitHub without installing anything. To run it yourself:
 
 ```sh
-uv run ski-terrain info demo
-uv run ski-terrain map demo
+uv run --with jupyterlab jupyter lab demo/demo.ipynb
 ```
 
-For a real place, pick a name and a box: west, south, east, north, in degrees. Fetching with a
-name you've used before replaces that area.
+## Command line
+
+Fetch an area by giving it a name and a bounding box in degrees, in the order west, south, east, north.
+Add `--osm` to include trails, lifts and woods.
 
 ```sh
-uv run ski-terrain fetch my-hill --bbox W S E N
+uv run ski-terrain fetch my-hill --bbox W S E N --osm
 uv run ski-terrain runs my-hill
-uv run ski-terrain map my-hill
 uv run ski-terrain export my-hill
 ```
 
-| Command | What it does |
+| Command | Description |
 |---|---|
-| `fetch NAME --bbox W S E N` | Downloads a box into `cache/NAME/` |
-| `info NAME` | Size, elevation, slope and surface |
-| `runs NAME` | The runs, with length, vertical and steepness, and the lifts |
-| `map NAME` | Draws a shaded map, `out/NAME.png` |
-| `export NAME` | Writes text files for another program, `out/NAME/` |
+| `fetch NAME --bbox W S E N` | Download an area to `cache/NAME/`. Replaces any area with the same name |
+| `info NAME` | Show the size, elevation range, slope and surface |
+| `runs NAME` | List runs with their length, vertical drop and steepness, and count the lifts. Requires `--osm` data |
+| `map NAME` | Draw a shaded relief map to `out/NAME.png` |
+| `export NAME` | Write text files for use in other programs to `out/NAME/` |
 
-Useful with `fetch`:
+### Fetch options
 
-- `--dry-run` says how big the grid would be, and fetches nothing.
-- `--no-osm` leaves OpenStreetMap out, so you get only public-domain elevation.
-- `--res 3` sets the distance between points in meters. Without it, that's 2 m, or more for a
-  big box. The most is 8 million points.
+- `--osm` also downloads trails, lifts and woods from OpenStreetMap. This data has
+  [license conditions](DataUsage.md) if you publish it, so it's off by default.
+- `--res METERS` sets the grid spacing, which is how far apart the elevation points are. At `--res 2` a
+  3 x 3 km area has 2.25 million points, enough to show cat tracks where USGS has lidar data. At `--res 8` it has about
+  140,000, which is enough for an overview and much faster to download. The default is 2, or the finest
+  spacing that keeps a large area under 8 million points. The minimum is 1.
+- `--dry-run` shows the grid size without downloading anything.
+- `--refresh` downloads everything again instead of using saved copies.
 
-Every command takes `--json`. Results go to stdout and progress to stderr, and no command
-waits for input. AI agents can start with [AGENTS.md](AGENTS.md).
+### Environment variables
 
-In Python:
+| Variable | Description |
+|---|---|
+| `SKI_TERRAIN_CACHE_DIR` | Where to store fetched areas. Defaults to `cache/` |
+| `SKI_TERRAIN_OVERPASS_URL` | Overpass server to use for OpenStreetMap data |
+| `SKI_TERRAIN_CONTACT` | Email or URL to include in Overpass requests, so the server's operators can reach you |
+
+## Python library
+
+You can also use the package directly. `Heightfield` returns the height, slope and curvature at any point,
+including between grid points:
 
 ```python
 from ski_terrain.data import BBox, fetch, load_runs
 from ski_terrain.terrain import Heightfield
 
-fetch("my-hill", BBox(west, south, east, north))
+fetch("my-hill", BBox(west, south, east, north), use_osm=True)
+
 hill = Heightfield.load("cache/my-hill")
-height, dx, dy, dxx, dxy, dyy = hill.sample(1200.0, 800.0)  # local meters
+h, dx, dy, dxx, dxy, dyy = hill.sample(1200.0, 800.0)  # meters from the southwest corner
+
+runs = load_runs("cache/my-hill")
 ```
 
-[The files](docs/format.md) describes everything it writes.
+## For AI agents
 
-## Whose data it is
+**You can drive this tool end to end without human input.** Every command is non-interactive, idempotent,
+and machine-readable.
 
-The code is under the [MIT license](LICENSE). This repository has no terrain data in it, and
-what you fetch has its own terms:
+- **Start here:** read [AGENTS.md](AGENTS.md). It is the source of truth for agent usage and contains hard
+  rules on rate limits and attribution.
+- **Structured output:** pass `--json` to any command. You get exactly one JSON document on stdout; progress
+  and errors go to stderr.
+- **Success criterion:** exit code `0`. Anything else is a failure — read stderr, surface it to the user, and
+  do **not** retry in a loop.
+- **Bounding box order:** `west south east north` (GeoJSON). Not `lat, lon`. In the US, west and east are
+  almost always negative.
+- **Verify before you fetch:** run with `--dry-run --json` first. It validates the box, uses no network, and
+  returns the grid size.
+- **OpenStreetMap is opt-in:** only pass `--osm` when the task needs trails, lifts, or woods. If you do,
+  preserve `NOTICE.txt` and tell the user about [DataUsage.md](DataUsage.md).
 
-| Data | Files | Terms |
-|---|---|---|
-| Elevation, U.S. Geological Survey | `terrain.npz`, `coef.b64.txt` | Public domain |
-| Trails, lifts and woods, © OpenStreetMap contributors | `runs.json`, `surface.npz`, `surface.b64.txt` | [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
+```sh
+uv run ski-terrain fetch NAME --bbox W S E N --dry-run --json   # 1. validate
+uv run ski-terrain fetch NAME --bbox W S E N --json             # 2. fetch
+uv run ski-terrain info NAME --json                             # 3. inspect
+uv run ski-terrain export NAME --json                           # 4. export
+```
 
-If you publish something made with the OpenStreetMap files:
+## Data and license
 
-- **Give credit** where people will see it: "© OpenStreetMap contributors", with a link to
-  <https://www.openstreetmap.org/copyright>.
-- **Share alike.** A database you make from them stays under the ODbL, and you have to offer
-  it to the people you give it to.
+The code is under the [MIT license](LICENSE). The data you download has its own terms: USGS elevation is in
+the public domain, and OpenStreetMap data is under the Open Database License. Read
+[DataUsage.md](DataUsage.md) before you publish anything made with it.
 
-OpenStreetMap's data is never mixed into the elevation files. Each folder
-has a `NOTICE.txt` that says which file is whose, `meta.json` and `terrain.json` say the same
-for programs, and maps have the credit on them. Keep those when you pass the files on. This
-is a summary, not legal advice. The license is what counts.
-
-`fetch` gets OpenStreetMap's data from the [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API),
-which volunteers run for everyone. It asks once for each box and keeps the answer, says who it
-is, and waits when it's told to. Please don't use it to go through the country box by box. For
-that, [run a server of your own](https://wiki.openstreetmap.org/wiki/Overpass_API/Installation)
-and set `SKI_TERRAIN_OVERPASS_URL`.
-
-This project isn't connected to OpenStreetMap or the U.S. Geological Survey, and neither
-endorses it.
-
-## Settings
-
-| Variable | What it does |
-|---|---|
-| `SKI_TERRAIN_CACHE_DIR` | Where fetched areas are kept, instead of `cache/` |
-| `SKI_TERRAIN_OVERPASS_URL` | Another Overpass server |
-| `SKI_TERRAIN_CONTACT` | How to reach you, such as an address. It's sent to the Overpass server with each query, so its operators can write to you if something's wrong |
-
-## Tests
+## Development
 
 ```sh
 uv run pytest
 ```
 
-They need no network.
+The tests don't use the network.

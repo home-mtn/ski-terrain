@@ -8,7 +8,7 @@ from data_fixtures import to_xy
 from shapely.geometry import box
 
 from ski_terrain.data import osm
-from ski_terrain.data.pistes import build_runs, parse_osm
+from ski_terrain.data.trails import build_runs, parse_osm
 
 
 class Answer:
@@ -64,7 +64,7 @@ def test_it_waits_as_long_as_its_told_and_stays_on_one_server(server, tmp_path):
 
 def test_it_gives_up_and_keeps_nothing(server, tmp_path):
     server.answers = [Answer(429)] * 3 + [Answer(data={"elements": [], "remark": "runtime error: Query timed out"})]
-    with pytest.raises(osm.OSMError, match="--no-osm"):
+    with pytest.raises(osm.OSMError, match="without --osm"):
         osm.run_query("q", tmp_path / "a.json", log=quiet)
     assert len(server.asked) == 4 and len(server.slept) == 3 and not list(tmp_path.iterdir())
     server.answers = [Answer(406)]  # refused: asking again wouldn't help
@@ -80,7 +80,7 @@ def test_the_query_has_the_box_in_overpass_order():
         assert what in q
 
 
-def test_pistes_are_cut_at_the_edge_and_lifts_arent(overpass_json):
+def test_trails_are_cut_at_the_edge_and_lifts_arent(overpass_json):
     whole = parse_osm(json.loads(json.dumps(overpass_json)), to_xy)
     cut = whole.clipped(box(-50, 50, 450, 250))
     for p in cut.pieces:

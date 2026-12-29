@@ -15,14 +15,14 @@ from ski_terrain.data.build import (
     write_terrain,
 )
 from ski_terrain.data.dem import Grid
-from ski_terrain.data.pistes import build_runs, parse_osm
+from ski_terrain.data.trails import build_runs, parse_osm
 from ski_terrain.interfaces import Run, SurfaceType
 
 CONTRACT_NPZ_KEYS = {"z", "x0", "y0", "dx", "dy", "crs", "origin_e", "origin_n"}
 
 
 def local_grid(nx=500, ny=250, res=2.0) -> Grid:
-    # local cell edges from (-100, -50); grid centred around the fixture pistes
+    # local cell edges from (-100, -50); grid centered around the fixture trails
     return Grid("EPSG:32615", 500_000.0, 4_600_000.0, -100 + res / 2, -50 + res / 2, res, res, nx, ny)
 
 
@@ -38,7 +38,7 @@ def test_rasterize_surface_row0_south_and_classes(overpass_json):
     # Beta: groomed line x=200, y 0..400, width 40 -> buffered 20 m
     assert s[cell(g, 200, 150)] == SurfaceType.GROOMED
     assert s[cell(g, 215, 150)] == SurfaceType.GROOMED
-    assert s[cell(g, 230, 150)] == SurfaceType.OFF_PISTE
+    assert s[cell(g, 230, 150)] == SurfaceType.OFF_TRAIL
     # Bumps: mogul at x=300 -> ungroomed. Row-flip check: y=350 is near the top rows.
     j, i = cell(g, 300, 350)
     assert j > g.ny // 2
@@ -46,11 +46,11 @@ def test_rasterize_surface_row0_south_and_classes(overpass_json):
     # Bowl area polygon (ungroomed) and multipolygon (groomed)
     assert s[cell(g, 650, 150)] == SurfaceType.UNGROOMED
     assert s[cell(g, 850, 50)] == SurfaceType.GROOMED
-    assert s[cell(g, 450, 150)] == SurfaceType.OFF_PISTE
+    assert s[cell(g, 450, 150)] == SurfaceType.OFF_TRAIL
 
 
 def test_groomed_wins_over_ungroomed(overpass_json):
-    # Bumps (mogul, x=300) and the Gamma line (advanced, x=400) don't overlap; add a groomed cross-piste.
+    # Bumps (mogul, x=300) and the Gamma line (advanced, x=400) don't overlap; add a groomed cross-trail.
     from data_fixtures import way
 
     overpass_json["elements"].append(
@@ -112,14 +112,14 @@ def test_runs_json_contract_roundtrip(tmp_path, overpass_json):
     assert lifts[0].name == "Quad" and lifts[0].line.shape == (2, 2)
 
 
-def test_forest_polygons_become_trees_but_pistes_win(overpass_json):
+def test_forest_polygons_become_trees_but_trails_win(overpass_json):
     from data_fixtures import way
 
-    from ski_terrain.data.pistes import parse_forests
+    from ski_terrain.data.trails import parse_forests
 
     forest = {"elements": [
         way(200, {"natural": "wood"}, (100, 50), (300, 50), (300, 350), (100, 350), (100, 50)),
-        way(201, {"landuse": "forest", "piste:type": "downhill"}, (0, 0), (1, 0), (1, 1), (0, 0)),  # a piste
+        way(201, {"landuse": "forest", "piste:type": "downhill"}, (0, 0), (1, 0), (1, 1), (0, 0)),  # a trail
         way(202, {"natural": "wood"}, (0, 0), (50, 50)),  # not closed: ignored
     ]}
     parsed = parse_osm(overpass_json, to_xy)
@@ -130,5 +130,5 @@ def test_forest_polygons_become_trees_but_pistes_win(overpass_json):
     assert s[cell(g, 150, 200)] == SurfaceType.TREES
     assert s[cell(g, 200, 200)] == SurfaceType.GROOMED  # Beta runs through the wood
     assert s[cell(g, 300, 200)] == SurfaceType.UNGROOMED  # so does Bumps
-    assert s[cell(g, 450, 200)] == SurfaceType.OFF_PISTE
+    assert s[cell(g, 450, 200)] == SurfaceType.OFF_TRAIL
     assert parsed.shifted(10, 0).forests[0].bounds[0] == pytest.approx(parsed.forests[0].bounds[0] + 10)

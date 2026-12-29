@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 import rasterio
 from affine import Affine
+from demo_hill import make_demo
 from pyproj import Transformer
 
 from ski_terrain.cli import main
@@ -55,7 +56,7 @@ def world(monkeypatch):
 
 
 def test_a_box_becomes_ground_runs_and_woods(world, tmp_path):
-    meta = fetch("hill", BOX, tmp_path, res=10, log=quiet)
+    meta = fetch("hill", BOX, tmp_path, res=10, use_osm=True, log=quiet)
     d = tmp_path / "hill"
     t = load_terrain_arrays(d)
     assert meta["grid_shape"] == list(t["z"].shape) == list(t["surface"].shape) and t["dx"] == 10
@@ -69,14 +70,15 @@ def test_a_box_becomes_ground_runs_and_woods(world, tmp_path):
 
 
 def test_openstreetmap_stays_out_of_the_elevation_files_and_is_credited(world, tmp_path):
-    fetch("hill", BOX, tmp_path, res=10, log=quiet)
-    fetch("bare", BOX, tmp_path, res=10, use_osm=False, log=quiet)
+    fetch("hill", BOX, tmp_path, res=10, use_osm=True, log=quiet)
+    fetch("bare", BOX, tmp_path, res=10, log=quiet)
     hill, bare = tmp_path / "hill", tmp_path / "bare"
     with np.load(hill / "terrain.npz") as a, np.load(bare / "terrain.npz") as b:
         assert set(a.files) == set(b.files) == {"z", "x0", "y0", "dx", "dy", "crs", "origin_e", "origin_n"}
         assert all(np.array_equal(a[k], b[k], equal_nan=k == "z") for k in a.files)  # the same with it as without
     with np.load(hill / "surface.npz") as s:
         assert "OpenStreetMap" in str(s["attribution"]) and str(s["license"]) == "ODbL-1.0"
+        assert "opendatacommons.org" in str(s["license_url"])
 
     export_area(hill, tmp_path / "x")
     export_area(bare, tmp_path / "y")
@@ -93,27 +95,27 @@ def test_openstreetmap_stays_out_of_the_elevation_files_and_is_credited(world, t
         assert not any("OpenStreetMap" in f.read_text(encoding="utf-8") for f in folder.iterdir() if f.suffix in (".json", ".txt"))
     meta = json.loads((bare / "meta.json").read_text(encoding="utf-8"))
     assert meta["runs"] is None and meta["lifts"] is None  # not looked for, which isn't the same as none
-    with pytest.raises(SystemExit, match="--no-osm"):
+    with pytest.raises(SystemExit, match="-93.02 42.0 -93.0 42.02 --res 10 --osm"):
         main(["runs", "bare", "--cache-dir", str(tmp_path)])
     assert load_runs(bare) == [] and load_terrain_arrays(bare)["surface"] is None
 
 
 def test_fetching_again_without_it_leaves_nothing_of_it(world, tmp_path):
+    fetch("hill", BOX, tmp_path, res=10, use_osm=True, log=quiet)
     fetch("hill", BOX, tmp_path, res=10, log=quiet)
-    fetch("hill", BOX, tmp_path, res=10, use_osm=False, log=quiet)
     assert not (tmp_path / "hill" / "runs.json").exists() and not (tmp_path / "hill" / "surface.npz").exists()
 
 
 def test_a_name_used_for_another_box_gets_the_other_boxs_ground(world, tmp_path):
-    fetch("hill", BOX, tmp_path, res=10, use_osm=False, log=quiet)
-    fetch("hill", BOX, tmp_path, res=10, use_osm=False, log=quiet)
+    fetch("hill", BOX, tmp_path, res=10, log=quiet)
+    fetch("hill", BOX, tmp_path, res=10, log=quiet)
     assert world["dem"] == 1  # the same box again: from the cache
-    fetch("hill", BBox(-93.05, 42.0, -93.03, 42.02), tmp_path, res=10, use_osm=False, log=quiet)
+    fetch("hill", BBox(-93.05, 42.0, -93.03, 42.02), tmp_path, res=10, log=quiet)
     assert world["dem"] == 2
 
 
 def test_a_failed_fetch_leaves_the_last_good_one(world, tmp_path, monkeypatch):
-    fetch("hill", BOX, tmp_path, res=10, log=quiet)
+    fetch("hill", BOX, tmp_path, res=10, use_osm=True, log=quiet)
     before = {f.name: f.read_bytes() for f in (tmp_path / "hill").iterdir() if f.is_file()}
 
     def down(*a, **k):
@@ -121,7 +123,7 @@ def test_a_failed_fetch_leaves_the_last_good_one(world, tmp_path, monkeypatch):
 
     monkeypatch.setattr(osm, "run_query", down)
     with pytest.raises(osm.OSMError):
-        fetch("hill", BBox(-93.05, 42.0, -93.03, 42.02), tmp_path, res=10, log=quiet)
+        fetch("hill", BBox(-93.05, 42.0, -93.03, 42.02), tmp_path, res=10, use_osm=True, log=quiet)
     assert {f.name: f.read_bytes() for f in (tmp_path / "hill").iterdir() if f.is_file()} == before
 
 
@@ -147,7 +149,7 @@ def test_the_grid_fits_the_box_and_a_big_box_gets_a_coarser_one():
 
 
 def test_an_export_reads_back_as_the_same_ground(world, tmp_path):
-    fetch("hill", BOX, tmp_path, res=10, log=quiet)
+    fetch("hill", BOX, tmp_path, res=10, use_osm=True, log=quiet)
     doc = export_area(tmp_path / "hill", tmp_path / "x")
     a, b = Heightfield.load(tmp_path / "hill"), load_export(tmp_path / "x")
     rng = np.random.default_rng(0)
@@ -164,18 +166,28 @@ def test_the_command_line_prints_one_json_document(world, tmp_path, capsys):
     assert main(["fetch", "hill", "--bbox", "-93.02,42.0,-93.0,42.02", "--res", "10", "--dry-run", *at]) == 0
     assert json.loads(capsys.readouterr().out)["bbox_wsen"] == list(BOX.wsen) and world == {"dem": 0, "osm": 0}
     assert not (tmp_path / "hill").exists()
-    assert main(["fetch", "hill", "--bbox", "-93.02", "42.0", "-93.0", "42.02", "--res", "10", *at]) == 0
+    assert main(["fetch", "hill", "--bbox", "-93.02", "42.0", "-93.0", "42.02", "--res", "10", "--osm", *at]) == 0
     out = capsys.readouterr()
     assert json.loads(out.out)["runs"] == 1 and "[1/3]" in out.err
     for command in (["info", "hill"], ["runs", "hill"], ["map", "hill", "--dpi", "40", "--out", str(tmp_path / "m.png")],
-                    ["export", "hill", "--out", str(tmp_path / "x")], ["info", "demo"], ["runs", "demo"]):
+                    ["export", "hill", "--out", str(tmp_path / "x")], ):
         assert main([*command, *at]) == 0
         json.loads(capsys.readouterr().out)
     assert (tmp_path / "m.png").stat().st_size > 1000
 
 
+def test_nothing_is_asked_of_openstreetmap_unless_told_to(world, tmp_path, capsys):
+    at = ["--cache-dir", str(tmp_path), "--json"]
+    assert main(["fetch", "hill", "--bbox", "-93.02,42.0,-93.0,42.02", "--res", "10", *at]) == 0
+    meta = json.loads(capsys.readouterr().out)
+    assert world == {"dem": 1, "osm": 0} and [s["id"] for s in meta["sources"]] == ["usgs-3dep"]
+    assert main(["info", "hill", *at]) == 0
+    assert json.loads(capsys.readouterr().out)["surface_fraction"] is None  # not known, so not "all off-trail"
+
+
 def test_demo_and_elevation_only_areas_can_be_drawn(world, tmp_path):
-    fetch("bare", BOX, tmp_path, res=10, use_osm=False, log=quiet)
+    make_demo(tmp_path)
+    fetch("bare", BOX, tmp_path, res=10, log=quiet)
     for name in ("demo", "bare"):
         out = tmp_path / f"{name}.png"
         assert main(["map", name, "--cache-dir", str(tmp_path), "--dpi", "40", "--out", str(out)]) == 0

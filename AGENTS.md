@@ -1,51 +1,58 @@
 # For AI agents
 
-`ski-terrain` turns a bounding box in the United States into terrain files. Nothing is
-interactive. Add `--json` to any command for one JSON document on stdout. Progress and errors
-go to stderr, and the exit code is 0 only if it worked.
+`ski-terrain` turns a bounding box in the United States into terrain files. It never prompts. Add `--json`
+to any command to get one JSON document on stdout. Progress and errors go to stderr, and the exit code is 0
+only on success.
 
 ## Getting terrain
 
-1. Work out a box in WGS 84 degrees, in GeoJSON's order: **west, south, east, north**. In the
-   United States west and east are negative. Both `--bbox W S E N` and `--bbox W,S,E,N` work.
-   A ski area is usually 2 to 8 km across.
-2. Check it without using the network:
+1. Work out a box in WGS 84 degrees, in GeoJSON order: **west, south, east, north**. In the United States,
+   west and east are almost always negative. Both `--bbox W S E N` and `--bbox W,S,E,N` work. A ski area is
+   usually 2 to 8 km across.
+2. Validate it without using the network:
    `uv run ski-terrain fetch NAME --bbox W S E N --dry-run --json`
-3. Fetch it: the same command without `--dry-run`. It can take a few minutes.
-4. Read it: `info NAME --json`, `runs NAME --json`, `map NAME`, `export NAME --json`.
+3. Fetch it by running the same command without `--dry-run`. This can take a few minutes. Add `--osm` only if
+   you need trails, lifts or woods.
+4. Read the result with `info NAME --json`, `runs NAME --json` (needs `--osm` data), `map NAME` or
+   `export NAME --json`.
 
-`NAME` is a folder name you choose: letters, digits, `-`, `_` and `.`. Using one again replaces
-what was fetched under it. To try the commands
-without a network, use the made-up area `demo`.
+`NAME` is a folder name made of letters, digits, `-`, `_` and `.`. Reusing a name replaces that area.
+
+To try the commands offline, run `uv run demo/demo_hill.py`. It creates a synthetic area called `demo`.
 
 ## Rules
 
-- **Fetch only what's needed.** The Overpass API is a shared, volunteer-run service. Don't
-  loop over many boxes, don't run fetches in parallel, and don't use `--refresh` unless the
-  user wants newer data. Answers are cached, so running a command again is free.
-- **If a fetch fails, don't retry in a loop.** It has already waited and tried again. Tell the
-  user, or use `--no-osm` if elevation alone is enough.
-  Overpass may drop connections from cloud machines. Then the fetch has to run on the user's own
-  computer: don't look for another server to get around it.
-- **Keep the credits.** Anything made from `runs.json`, `surface.npz` or `surface.b64.txt` has
-  to credit "© OpenStreetMap contributors" with a link to
-  <https://www.openstreetmap.org/copyright>, and databases made from them stay under the ODbL.
-  The `attribution` and `sources` fields in the JSON say what applies. Keep `NOTICE.txt` with
-  the files, and tell the user about these terms if they're going to publish.
+- **Only fetch what you need.** The Overpass API behind `--osm` is a shared service run by volunteers. Don't
+  loop over many boxes, run fetches in parallel, or use `--refresh` unless the user wants newer data.
+  Responses are saved, so repeating a command doesn't download anything.
+- **Don't retry failed fetches in a loop.** The tool has already waited and retried. Tell the user, or fetch
+  again without `--osm` if elevation is enough. Overpass may drop connections from cloud machines. If that
+  happens, the user has to run the fetch on their own computer. Don't switch to another server to get around
+  it.
+- **Keep the credits.** Anything made from `runs.json`, `surface.npz` or `surface.b64.txt` must credit
+  OpenStreetMap and follow the ODbL. Keep `NOTICE.txt` with the files, and point the user to
+  [DataUsage.md](DataUsage.md) if they plan to publish. The `attribution` and `sources` fields in the JSON
+  say what applies.
 - **Don't commit fetched data** to this repository.
 
 ## Working on the code
 
-`uv run pytest` runs the tests. They need no network, and new ones shouldn't either. Use made-up
-places in them. Units are meters, x is east, y is north, and row 0 of every grid is the southernmost.
-OpenStreetMap's data and the elevation always go in separate files.
+Run the tests with `uv run pytest`. They don't use the network, and new tests shouldn't either. Use made-up
+places in tests. Units are meters, x is east, y is north, and row 0 of every grid is the southernmost. Keep
+OpenStreetMap data and elevation in separate files. Use American spelling, and say "trail" instead of
+"piste" except in OpenStreetMap tags.
 
-Three skills in [.claude/skills](.claude/skills/README.md) cover the writing: `humanizer` for
-documents, `better-microcopy` for what the commands print, and `python-docstrings` for docstrings.
-Two exceptions to the last one:
+After changing `demo/demo.ipynb`, run it again so the saved output matches:
+`uv run --with nbconvert --with ipykernel jupyter nbconvert --to notebook --execute --inplace demo/demo.ipynb`
 
-- Leave types out of `Args` and `Returns`. The signature has them. Say the unit, the shape of an
-  array and what None means.
-- One line is enough for a `cmd_` function, and for a method that's described in `TerrainSurface`.
+Three skills in [.claude/skills](.claude/skills/README.md) cover the writing: `humanizer` for documents and
+docstrings, `better-microcopy` for command output, and `python-docstrings` for docstring structure. Two
+exceptions to `python-docstrings`:
 
-The examples in docstrings run with the tests.
+- Leave types out of `Args` and `Returns`, because the signature has them. Give units, array shapes and the
+  meaning of None.
+- One line is enough for `cmd_` functions and for methods that `TerrainSurface` already describes.
+
+Don't run `humanizer` on the "For AI agents" section of the README. Its style is deliberate.
+
+Examples in docstrings run as tests.

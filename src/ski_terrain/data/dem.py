@@ -1,7 +1,10 @@
-"""Elevation: fetch the USGS 3DEP bare-earth DTM and resample it onto the local grid.
+"""Download elevation from USGS 3DEP and resample it onto the local grid.
 
-The local grid follows docs/format.md: cell-centred values, z[j, i] at
-x = x0 + i*dx, y = y0 + j*dy, with ROW 0 = SOUTH (flipped from raster order).
+DEM stands for digital elevation model: a grid of ground heights. The one from 3DEP is bare earth,
+with trees and buildings removed.
+
+z[j, i] is the elevation at the cell center x = x0 + i*dx, y = y0 + j*dy. Row 0 is the southernmost,
+which is flipped from the usual raster order.
 """
 
 from __future__ import annotations
@@ -20,16 +23,16 @@ from rasterio.warp import Resampling, reproject
 
 @dataclass(frozen=True)
 class Grid:
-    """A regular grid in local meters: projected coordinates minus (origin_e, origin_n).
+    """Regular grid in local meters, offset from a projected CRS by (origin_e, origin_n).
 
     Attributes:
-        crs: The projection, such as "EPSG:32615".
-        origin_e: Easting of local x = 0.
-        origin_n: Northing of local y = 0.
-        x0: Local x of the center of cell [0, 0], in the southwest.
+        crs: Projected CRS, such as "EPSG:32615".
+        origin_e: Easting of the local origin.
+        origin_n: Northing of the local origin.
+        x0: Local x of the center of cell [0, 0], the southwest corner.
         y0: Local y of the center of cell [0, 0].
-        dx: Meters between columns.
-        dy: Meters between rows.
+        dx: Column spacing in meters.
+        dy: Row spacing in meters.
         nx: Number of columns.
         ny: Number of rows.
     """
@@ -46,19 +49,19 @@ class Grid:
 
     @property
     def shape(self) -> tuple[int, int]:
-        """(ny, nx): rows, then columns."""
+        """Grid shape as (ny, nx)."""
         return (self.ny, self.nx)
 
     def xs(self) -> np.ndarray:
-        """Local x of the center of each column, in meters."""
+        """Return the local x of each column center, in meters."""
         return self.x0 + np.arange(self.nx) * self.dx
 
     def ys(self) -> np.ndarray:
-        """Local y of the center of each row, in meters, from the south."""
+        """Return the local y of each row center, in meters, south to north."""
         return self.y0 + np.arange(self.ny) * self.dy
 
     def local_bounds(self) -> tuple[float, float, float, float]:
-        """(xmin, ymin, xmax, ymax) of the cells' outer edges, in local meters."""
+        """Return the outer cell edges as (xmin, ymin, xmax, ymax), in local meters."""
         return (
             self.x0 - self.dx / 2,
             self.y0 - self.dy / 2,
@@ -67,18 +70,18 @@ class Grid:
         )
 
     def projected_bounds(self) -> tuple[float, float, float, float]:
-        """(xmin, ymin, xmax, ymax) of the cells' outer edges, in `crs`."""
+        """Return the outer cell edges as (xmin, ymin, xmax, ymax), in `crs`."""
         xmin, ymin, xmax, ymax = self.local_bounds()
         return (xmin + self.origin_e, ymin + self.origin_n, xmax + self.origin_e, ymax + self.origin_n)
 
     def northup_transform(self, local: bool = False) -> Affine:
-        """Transform of the same grid as a north-up raster, whose row 0 is in the north.
+        """Return the affine transform for this grid as a north-up raster.
 
         Args:
-            local: Whether to place it in local meters. If not, it's placed in `crs`.
+            local: Use local coordinates instead of `crs`.
 
         Returns:
-            The transform from (column, row) to (x, y).
+            Transform from (column, row) to (x, y), where row 0 is the northernmost.
         """
         xmin, _, _, ymax = self.projected_bounds() if not local else self.local_bounds()
         return Affine(self.dx, 0.0, xmin, 0.0, -self.dy, ymax)
@@ -90,18 +93,16 @@ def make_grid(
     crs: str,
     origin_round: float = 100.0,
 ) -> Grid:
-    """Lay a grid over a box.
-
-    The origin is the southwest corner, rounded down, and the first cell's edges start there.
+    """Create a grid that covers a bounding box.
 
     Args:
         proj_bounds: (xmin, ymin, xmax, ymax) to cover, in `crs`.
-        res: Meters between points.
-        crs: The projection, such as "EPSG:32615".
-        origin_round: Round the origin down to a multiple of this, in meters.
+        res: Grid spacing in meters.
+        crs: Projected CRS, such as "EPSG:32615".
+        origin_round: Round the origin down to a multiple of this many meters.
 
     Returns:
-        The grid. It covers the box, and a little more where the numbers don't divide evenly.
+        The grid. Rounding can make it slightly larger than `proj_bounds`.
     """
     minE, minN, maxE, maxN = proj_bounds
     origin_e = math.floor(minE / origin_round) * origin_round
@@ -119,18 +120,18 @@ def reproject_to_grid(
     src_nodata: float | None = None,
     resampling: Resampling = Resampling.bilinear,
 ) -> np.ndarray:
-    """Resample a raster onto a grid.
+    """Resample a north-up raster onto a grid.
 
     Args:
-        src: 2-D raster, row 0 in the north.
-        src_transform: Its transform from (column, row) to coordinates in `src_crs`.
-        src_crs: Its projection.
-        grid: The grid to resample onto.
-        src_nodata: Value that means there's no data. NaN always does.
-        resampling: How to interpolate.
+        src: 2-D raster. Row 0 is the northernmost.
+        src_transform: Affine transform of `src`.
+        src_crs: CRS of `src`.
+        grid: Target grid.
+        src_nodata: Value that marks missing data, in addition to NaN.
+        resampling: Interpolation method.
 
     Returns:
-        (ny, nx) float32, row 0 in the south. NaN where the raster has no data.
+        (ny, nx) float32 array. Row 0 is the southernmost. NaN marks missing data.
     """
     src = np.asarray(src, dtype=np.float32)
     if src_nodata is not None and not np.isnan(src_nodata):
@@ -151,11 +152,11 @@ def reproject_to_grid(
 
 
 def grid_lonlat_bbox(grid: Grid, pad_deg: float = 0.002) -> tuple[float, float, float, float]:
-    """The box around a grid, in degrees.
+    """Return the bounding box of a grid in degrees.
 
     Args:
-        grid: The grid.
-        pad_deg: Margin to add on each side, in degrees. The default is about 200 m.
+        grid: Grid to measure.
+        pad_deg: Margin to add on every side, in degrees. The default is about 200 m.
 
     Returns:
         (west, south, east, north) in WGS 84.
@@ -166,13 +167,13 @@ def grid_lonlat_bbox(grid: Grid, pad_deg: float = 0.002) -> tuple[float, float, 
 
 
 def configure_hyriver_cache(raw_dir: Path) -> None:
-    """Turn off the HTTP cache of HyRiver, which py3dep uses.
+    """Disable the HTTP cache in HyRiver, the library behind py3dep.
 
-    The GeoTIFF is kept already, and the HTTP cache would hold the same data again. If something turns
-    it back on, its files go in `raw_dir`. Environment variables that are already set are left alone.
+    We already save the final GeoTIFF, so the cache would store everything twice. Any HYRIVER_*
+    environment variables you've set take priority.
 
     Args:
-        raw_dir: The area's folder for downloads. It's made if it isn't there.
+        raw_dir: Folder for cache files, in case the cache is turned back on.
     """
     raw_dir.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("HYRIVER_CACHE_DISABLE", "true")
@@ -186,38 +187,40 @@ def fetch_3dep_dem(
     src_res: int = 2,
     refresh: bool = False,
 ) -> Path:
-    """Download elevation from USGS 3DEP, unless it's there already.
+    """Download a DEM from USGS 3DEP as a GeoTIFF.
 
     Args:
         lonlat_bbox: (west, south, east, north) in degrees.
-        out: GeoTIFF to write. It's north-up, in EPSG:5070.
-        src_res: Meters between points to ask for.
-        refresh: Download even if `out` is there.
+        out: Output file, a north-up raster in EPSG:5070. Reused if it already exists.
+        src_res: Resolution to request, in meters.
+        refresh: Download again even if `out` exists.
 
     Returns:
-        `out`.
+        The path in `out`.
     """
     if out.exists() and not refresh:
         return out
     configure_hyriver_cache(out.parent)
-    import py3dep  # heavy import; keep it lazy
+    import py3dep  # slow to import, so only when needed
+    from xarray.backends.file_manager import FILE_CACHE
 
     dem = py3dep.get_map("DEM", lonlat_bbox, resolution=src_res, geo_crs=4326, crs=5070)
     dem = dem.astype("float32")
     dem.rio.write_nodata(np.nan, encoded=False, inplace=True)
     dem.rio.to_raster(out, compress="deflate")
+    FILE_CACHE.clear()  # py3dep leaves files open, which prints "Error in sys.excepthook" when Python exits
     return out
 
 
 def load_dem_to_grid(tif_path: Path, grid: Grid) -> np.ndarray:
-    """Read a GeoTIFF of elevation and resample it onto a grid.
+    """Load a DEM from a GeoTIFF and resample it onto a grid.
 
     Args:
-        tif_path: The file. Its first band is used.
-        grid: The grid.
+        tif_path: GeoTIFF to read. Only the first band is used.
+        grid: Target grid.
 
     Returns:
-        (ny, nx) float32 elevations, row 0 in the south. NaN where there's none.
+        (ny, nx) float32 elevations in meters. Row 0 is the southernmost. NaN marks missing data.
     """
     with rasterio.open(tif_path) as ds:
         arr = ds.read(1).astype(np.float32)
@@ -225,20 +228,20 @@ def load_dem_to_grid(tif_path: Path, grid: Grid) -> np.ndarray:
 
 
 def bilinear_sampler(z: np.ndarray, x0: float, y0: float, dx: float, dy: float):
-    """Make a function that looks up elevation between grid points.
+    """Create a function that interpolates elevation at any point.
 
-    Gaps are filled from the nearest point with elevation, or with 0 if none has any. Outside the
-    grid it gives the value at the edge.
+    Missing data is filled from the nearest valid cell, or with 0 if the whole grid is missing. Points
+    outside the grid use the value at the nearest edge.
 
     Args:
-        z: (ny, nx) elevations, row 0 in the south.
+        z: (ny, nx) elevations. Row 0 is the southernmost.
         x0: Local x of z[0, 0], in meters.
         y0: Local y of z[0, 0], in meters.
-        dx: Meters between columns.
-        dy: Meters between rows.
+        dx: Column spacing in meters.
+        dy: Row spacing in meters.
 
     Returns:
-        elev(x, y), for scalars or arrays of local meters.
+        Function elev(x, y) that accepts scalars or arrays in local meters.
     """
     from scipy import ndimage
 

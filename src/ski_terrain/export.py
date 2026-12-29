@@ -1,11 +1,11 @@
-"""Turn a fetched area into a few small text files that any program can read (docs/format.md).
+"""Export a fetched area to text files that other programs can read (docs/format.md).
 
-    terrain.json       the grid, how to decode the rest, and the credits
-    coef.b64.txt       the ground, as the coefficients of a smooth surface (elevation only: public domain)
-    surface.b64.txt    pistes and woods, one byte per point (from OpenStreetMap: ODbL)
-    NOTICE.txt         whose data it is, and on what terms: keep it with the files
+    terrain.json       grid, decoding parameters and credits
+    coef.b64.txt       spline coefficients of the ground (USGS, public domain)
+    surface.b64.txt    trails and woods, one byte per grid point (OpenStreetMap, ODbL)
+    NOTICE.txt         data sources and license terms
 
-Coordinates are local meters. The box, the projection and the name stay behind in meta.json.
+Exports use local coordinates and don't include the area's name or location.
 """
 
 from __future__ import annotations
@@ -26,15 +26,15 @@ FILES = {"coef": "coef.b64.txt", "surface": "surface.b64.txt"}
 
 
 def export_area(area_dir: str | Path, out: str | Path, snow_sigma_m: float = 3.0) -> dict:
-    """Write a fetched area as the files listed at the top of this module.
+    """Export a fetched area as text files.
 
     Args:
-        area_dir: The area's folder, such as cache/my-hill.
-        out: Folder to write to. It's made if it isn't there.
-        snow_sigma_m: Smoothing, in meters. 0 turns it off.
+        area_dir: Folder of the area, such as cache/my-hill.
+        out: Output folder. Created if it doesn't exist.
+        snow_sigma_m: Sigma of the smoothing, in meters. 0 disables it.
 
     Returns:
-        What's in terrain.json.
+        Contents of terrain.json.
     """
     area_dir, out = Path(area_dir), Path(out)
     meta = load_meta(area_dir)
@@ -44,7 +44,7 @@ def export_area(area_dir: str | Path, out: str | Path, snow_sigma_m: float = 3.0
 
     coef_meta, coef_text = encode_coefficients(hf.coefficients())
     (out / FILES["coef"]).write_text(coef_text, encoding="ascii")
-    # Without OpenStreetMap, this only says where there's no elevation
+    # Without OpenStreetMap, this only marks cells with no elevation
     (out / FILES["surface"]).write_text(encode_u8(hf.surface), encoding="ascii")
 
     shipped = {TERRAIN_FILE: [FILES["coef"]] + ([] if has_surface else [FILES["surface"]]), SURFACE_FILE: [FILES["surface"]]}
@@ -68,16 +68,18 @@ def export_area(area_dir: str | Path, out: str | Path, snow_sigma_m: float = 3.0
 
 
 def load_export(folder: str | Path) -> Heightfield:
-    """Read an export back, without scipy. A reader in another language has to do the same steps.
+    """Load an exported area without scipy.
+
+    This is also the reference for reading an export from another language.
 
     Args:
-        folder: The folder `export_area` wrote.
+        folder: Folder written by `export_area`.
 
     Returns:
-        The heightfield, in local coordinates only: an export doesn't say where on Earth it is.
+        The heightfield. It has no CRS or origin, because exports don't include them.
 
     Raises:
-        ValueError: If the export is in a format this version doesn't read.
+        ValueError: If the export uses an unsupported format version.
     """
     folder = Path(folder)
     doc = json.loads((folder / "terrain.json").read_text(encoding="utf-8"))

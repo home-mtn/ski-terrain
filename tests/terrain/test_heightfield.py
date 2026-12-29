@@ -206,7 +206,7 @@ def test_row0_is_south_north_facing_slope(tmp_path):
 def test_load_without_a_surface_and_without_a_cache(tmp_path):
     write_area(tmp_path, np.ones((10, 12)))
     hf = Heightfield.load(tmp_path, snow_sigma_m=1.0)
-    assert hf.shape == (10, 12) and (hf.surface == SurfaceType.OFF_PISTE).all()
+    assert hf.shape == (10, 12) and (hf.surface == SurfaceType.OFF_TRAIL).all()
     with pytest.raises(FileNotFoundError):
         Heightfield.load(tmp_path / "nope")
 
@@ -219,7 +219,7 @@ def test_load_with_surface_codes(tmp_path):
     write_area(tmp_path, z, surf, x0=0.0, y0=0.0, dx=1.0, dy=1.0)
     hf = Heightfield.load(tmp_path, snow_sigma_m=0.0)
     assert hf.surface_type(0.2, 0.2) == SurfaceType.GROOMED
-    assert hf.surface_type(1.0, 3.0) == SurfaceType.OFF_PISTE
+    assert hf.surface_type(1.0, 3.0) == SurfaceType.OFF_TRAIL
     assert hf.surface_type(7.0, 3.0) == SurfaceType.UNGROOMED
 
 

@@ -1,4 +1,4 @@
-"""Fetching: a bounding box -> USGS 3DEP elevation + OpenStreetMap -> files in cache/<name>/ (docs/format.md)."""
+"""Download terrain data and store it in cache/<name>/ (docs/format.md)."""
 
 from ski_terrain.data.build import BBox, fetch, load_lifts, load_runs, load_terrain_arrays
 

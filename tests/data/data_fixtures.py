@@ -1,4 +1,4 @@
-"""Synthetic OSM fixtures, built in local metres and converted to lon/lat."""
+"""Synthetic OSM fixtures, built in local meters and converted to lon/lat."""
 
 import math
 
@@ -46,10 +46,10 @@ def overpass_json():
         # Mogul run.
         way(7, {**dh, "name": "Bumps", "piste:difficulty": "expert", "piste:grooming": "mogul"},
             (300, 400), (300, 100)),
-        # Area piste, named, no matching line -> becomes its own run (ungroomed).
+        # Area trail, named, no matching line -> becomes its own run (ungroomed).
         way(8, {**dh, "name": "Bowl", "area": "yes", "piste:difficulty": "freeride", "piste:grooming": "no"},
             (600, 0), (700, 0), (700, 300), (600, 300), (600, 0)),
-        # Area piste named Alpha -> attaches polygon to Alpha.
+        # Area trail named Alpha -> attaches polygon to Alpha.
         way(9, {**dh, "name": "Alpha", "area": "yes", "piste:difficulty": "intermediate"},
             (-20, 0), (20, 0), (20, 300), (-20, 300), (-20, 0)),
         # Lift.
@@ -59,7 +59,7 @@ def overpass_json():
         {"type": "relation", "id": 100, "tags": {**dh, "type": "route", "name": "Gamma",
                                                  "piste:difficulty": "advanced"},
          "members": [{"type": "way", "ref": 11, "role": "", "geometry": geom((400, 400), (400, 50))}]},
-        # Multipolygon area piste (unnamed): surface only.
+        # Multipolygon area trail (unnamed): surface only.
         {"type": "relation", "id": 101, "tags": {**dh, "type": "multipolygon", "piste:difficulty": "easy"},
          "members": [
              {"type": "way", "ref": 50, "role": "outer", "geometry": geom((800, 0), (900, 0), (900, 100))},

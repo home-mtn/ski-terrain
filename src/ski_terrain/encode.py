@@ -1,12 +1,10 @@
-"""Compact, exact-to-decode encodings for an exported terrain (docs/format.md).
+"""Compact text encoding for exported terrain (docs/format.md).
 
-Spline coefficients: quantized to `scale` meters, then planar-predicted
-(r = second difference: d/dy of d/dx, so a plane becomes all zeros) and stored
-as little-endian int16, gzip-compressed, base64 text. A reader needs only gzip and
-two prefix sums, in any language, and gets exactly the same float64 coefficients
-(`q * scale + z0`).
+Spline coefficients are quantized, replaced by their second differences (d/dy of d/dx, which is zero
+on a plane), and stored as little-endian int16, gzipped, in base64. Decoding takes gzip and two prefix
+sums, so it's easy to do in any language.
 
-Surface classes: uint8, gzip, base64.
+Surface types are stored as uint8, gzipped, in base64.
 """
 
 from __future__ import annotations
@@ -29,18 +27,18 @@ def _unb64_gz(text: str) -> bytes:
 
 
 def encode_coefficients(coef: np.ndarray, scale: float = COEF_SCALE) -> tuple[dict, str]:
-    """Pack spline coefficients into text.
+    """Compress spline coefficients to base64 text.
 
     Args:
-        coef: 2-D array of coefficients, in meters.
-        scale: Step they're rounded to, in meters. The error is at most half of it.
+        coef: 2-D array of coefficients in meters.
+        scale: Quantization step in meters. The rounding error is at most half a step.
 
     Returns:
-        (meta, text). `meta` is what `decode_coefficients` needs: rows, cols, z0, scale, and r00, the
-        one residual too large for int16.
+        (meta, text). `decode_coefficients` needs both. In `meta`, `r00` is the first residual, stored
+        separately because it can overflow int16.
 
     Raises:
-        ValueError: If the ground is too rough for int16 residuals at this scale.
+        ValueError: If the terrain is too rough to fit in int16 at this scale.
     """
     coef = np.asarray(coef, dtype=np.float64)
     z0 = float(np.floor(coef.min()))
@@ -55,14 +53,14 @@ def encode_coefficients(coef: np.ndarray, scale: float = COEF_SCALE) -> tuple[di
 
 
 def decode_coefficients(meta: dict, text: str) -> np.ndarray:
-    """Unpack what `encode_coefficients` made.
+    """Reverse `encode_coefficients`.
 
     Args:
-        meta: The dict it returned.
-        text: The text it returned.
+        meta: Metadata from `encode_coefficients`.
+        text: Encoded text from `encode_coefficients`.
 
     Returns:
-        (rows, cols) float64 coefficients, in meters, rounded to the scale in `meta`.
+        (rows, cols) float64 array in meters, rounded to the quantization step.
     """
     r = np.frombuffer(_unb64_gz(text), dtype="<i2").astype(np.int64).reshape(meta["rows"], meta["cols"])
     r[0, 0] = meta["r00"]
@@ -71,25 +69,25 @@ def decode_coefficients(meta: dict, text: str) -> np.ndarray:
 
 
 def encode_u8(a: np.ndarray) -> str:
-    """Pack an array of bytes into text.
+    """Compress a uint8 array to base64 text.
 
     Args:
-        a: Array of values from 0 to 255. Its shape isn't stored.
+        a: Array to encode. The shape isn't stored, so `decode_u8` needs it again.
 
     Returns:
-        Base64 text of the gzipped bytes, row by row.
+        Base64 of the gzipped bytes, in row-major order.
     """
     return _gz_b64(np.ascontiguousarray(a, dtype=np.uint8).tobytes())
 
 
 def decode_u8(text: str, shape: tuple[int, int]) -> np.ndarray:
-    """Unpack what `encode_u8` made.
+    """Reverse `encode_u8`.
 
     Args:
-        text: The text it returned.
+        text: Encoded text from `encode_u8`.
         shape: Shape of the original array.
 
     Returns:
-        A read-only uint8 array.
+        Read-only uint8 array.
     """
     return np.frombuffer(_unb64_gz(text), dtype=np.uint8).reshape(shape)
